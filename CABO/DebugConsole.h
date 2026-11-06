@@ -1,7 +1,10 @@
 #pragma once
 
+// Windows-specific headers
 #include <Windows.h>
+#include <conio.h>
 
+// C++ standard library
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -14,8 +17,6 @@
 #include <thread>
 #include <vector>
 
-#include <conio.h>
-
 extern std::atomic<bool> DEBUG;
 
 class DebugConsole {
@@ -25,9 +26,9 @@ private:
     std::condition_variable cv;
     std::vector<std::string> messages, write_buffer, print_buffer;
     static constexpr size_t PRINT_BUFFER_SIZE = 100;
-    static constexpr int REFRESH_INTERVAL = 100;
-    static constexpr char title[] = "Debug Console (Press ESC to exit)";
-    static constexpr char exitMessage[] = "Debug Console closed.";
+    static constexpr int REFRESH_INTERVAL = 10;
+    static constexpr char TITLE[] = "Debug Console (Press ESC to exit)";
+    static constexpr char EXIT_MESSAGE[] = "Debug Console closed.";
 public:
     DebugConsole(const std::string& filename = "") {
         if (!DEBUG) return;
@@ -52,20 +53,21 @@ public:
                     DEBUG = false;
                 }
                 cv.notify_one();
-                });
-            int lastWidth = 0;
-            int lastHeight = 0;
-            bool changed = true;
+            });
+            size_t last_width = 0;
+            size_t last_height = 0;
+            bool needs_update = true;
             system("cls");
-            std::cout << title << "\n\n";
+            std::cout << TITLE << "\n\n";
             while (true) {
-                std::unique_lock<std::mutex> lock(m);
-                cv.wait_for(lock, std::chrono::milliseconds(REFRESH_INTERVAL));
-                if (!messages.empty()) {
-                    changed = true;
-                    messages.swap(write_buffer);
+                {
+                    std::unique_lock<std::mutex> lock(m);
+                    cv.wait_for(lock, std::chrono::milliseconds(REFRESH_INTERVAL));
+                    if (!messages.empty()) {
+                        needs_update = true;
+                        messages.swap(write_buffer);
+                    }
                 }
-                lock.unlock();
                 for (auto& message : write_buffer) {
                     if (logfile.is_open()) logfile << message;
                     print_buffer.push_back(message);
@@ -77,13 +79,13 @@ public:
                 GetConsoleScreenBufferInfo(output, &info);
                 size_t width = info.srWindow.Right - info.srWindow.Left + 1;
                 size_t height = info.srWindow.Bottom - info.srWindow.Top + 1;
-                if (width != lastWidth || height != lastHeight) changed = true;
-                lastWidth = width;
-                lastHeight = height;
-                if (changed) {
+                if (width != last_width || height != last_height) needs_update = true;
+                last_width = width;
+                last_height = height;
+                if (needs_update) {
                     system("cls");
-                    std::cout << title << "\n\n";
-                    size_t titleLines = (sizeof(title) + width - 2) / width;
+                    std::cout << TITLE << "\n\n";
+                    size_t titleLines = (sizeof(TITLE) + width - 2) / width;
                     size_t remaining = height > titleLines + 2 ? height - titleLines - 2 : 0;
                     size_t start = print_buffer.size();
                     while (start > 0 && remaining > 0) {
@@ -97,12 +99,12 @@ public:
                     }
                     for (size_t i = start; i < print_buffer.size(); ++i) std::cout << print_buffer[i];
                     std::cout.flush();
-                    changed = false;
+                    needs_update = false;
                 }
             }
             if (keyboard_thread.joinable()) keyboard_thread.join();
             system("cls");
-            std::cout << exitMessage << std::endl;
+            std::cout << EXIT_MESSAGE << std::endl;
             if (logfile.is_open()) {
                 logfile.flush();
                 logfile.close();
