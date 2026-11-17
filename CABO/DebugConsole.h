@@ -1,10 +1,7 @@
 #pragma once
 
-// Windows-specific headers
 #include <Windows.h>
 #include <conio.h>
-
-// C++ standard library
 #include <atomic>
 #include <chrono>
 #include <condition_variable>

@@ -3,6 +3,7 @@
 #include <gdiplus.h>
 #include "DebugConsole.h"
 #include "resource.h"
+#include "Game.h"
 
 #pragma comment(lib, "gdiplus.lib")
 #pragma comment(lib, "ole32.lib")
@@ -222,6 +223,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
 }
 
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, PSTR lpCmdLine, int nCmdShow) {
+    Game gad1(&console, "w");
     LoadResources(hInstance);
     WNDCLASSW wc{};
     wc.lpfnWndProc = WndProc;
