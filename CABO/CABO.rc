@@ -1,0 +1,4 @@
+#include "resource.h"
+
+IDI_CABO ICON "CABO_assets\\CABO.ico"
+IDR_CABO_COVER RCDATA "CABO_assets/CABO_cover.png"

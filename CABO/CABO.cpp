@@ -1,21 +1,16 @@
-// Windows-specific headers
 #include <Windows.h>
-// C++ standard library
-#include <atomic>
-#include <chrono>
-#include <condition_variable>
-#include <cstdio>
-#include <fstream>
-#include <iostream>
-#include <mutex>
-#include <sstream>
-#include <string>
-#include <thread>
-#include <vector>
-// Project headers
+#include <objbase.h>
+#include <gdiplus.h>
 #include "DebugConsole.h"
+#include "resource.h"
+
+#pragma comment(lib, "gdiplus.lib")
+#pragma comment(lib, "ole32.lib")
 
 DebugConsole console("debug.log");
+Gdiplus::Image* cover = nullptr;
+IStream* coverStream = nullptr;
+ULONG_PTR gdiplusToken{};
 
 enum class Language {
     Chinese,
@@ -37,6 +32,29 @@ constexpr int GAME_WIDTH = 960;
 constexpr int GAME_HEIGHT = 480;
 bool flipped = false;
 bool enlarged = false;
+
+void LoadResources(HINSTANCE hInstance) {
+    Gdiplus::GdiplusStartupInput input{};
+    Gdiplus::GdiplusStartup(&gdiplusToken, &input, nullptr);
+    HRSRC resource = FindResourceW(hInstance, MAKEINTRESOURCEW(IDR_CABO_COVER), MAKEINTRESOURCEW(10));
+    HGLOBAL loadedResource = LoadResource(hInstance, resource);
+    DWORD size = SizeofResource(hInstance, resource);
+    const void* data = LockResource(loadedResource);
+    HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, size);
+    void* buffer = GlobalLock(memory);
+    CopyMemory(buffer, data, size);
+    GlobalUnlock(memory);
+    CreateStreamOnHGlobal(memory, TRUE, &coverStream);
+    cover = Gdiplus::Image::FromStream(coverStream);
+}
+
+void ReleaseResources() {
+    delete cover;
+    cover = nullptr;
+    coverStream->Release();
+    coverStream = nullptr;
+    Gdiplus::GdiplusShutdown(gdiplusToken);
+}
 
 void UpdateWindowSize(HWND hwnd) {
     int scale = enlarged ? 2 : 1;
@@ -174,28 +192,22 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
     case WM_PAINT: {
         PAINTSTRUCT ps{};
         HDC hdc = BeginPaint(hwnd, &ps);
-        int scale = enlarged ? 2 : 1;
-        SetGraphicsMode(hdc, GM_ADVANCED);
-        XFORM transform{};
-        if (flipped) {
-            transform = {
-                -static_cast<FLOAT>(scale), 0.0f,
-                0.0f, -static_cast<FLOAT>(scale),
-                static_cast<FLOAT>(GAME_WIDTH * scale),
-                static_cast<FLOAT>(GAME_HEIGHT * scale)
-            };
-        } else {
-            transform = {
-                static_cast<FLOAT>(scale), 0.0f,
-                0.0f, static_cast<FLOAT>(scale),
-                0.0f, 0.0f
-            };
+        {
+            Gdiplus::Graphics graphics(hdc);
+            graphics.SetPageUnit(Gdiplus::UnitPixel);
+            graphics.Clear(Gdiplus::Color(255, 24, 39, 59));
+            Gdiplus::REAL scale = enlarged ? 2.0f : 1.0f;
+            Gdiplus::Matrix transform(
+                flipped ? -scale : scale, 0.0f,
+                0.0f, flipped ? -scale : scale,
+                flipped ? GAME_WIDTH * scale : 0.0f,
+                flipped ? GAME_HEIGHT * scale : 0.0f
+            );
+            graphics.SetTransform(&transform);
+            graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+            graphics.DrawImage(cover, 0.0f, 0.0f, 480.0f, 480.0f);
         }
-        SetWorldTransform(hdc, &transform);
-        console.Log(
-            "WM_PAINT, flipped: ", flipped,
-            ", enlarged: ", enlarged
-        );
+        console.Log("WM_PAINT, flipped: ", flipped, ", enlarged: ", enlarged);
         EndPaint(hwnd, &ps);
         return 0;
     }
@@ -210,12 +222,14 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
 }
 
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, PSTR lpCmdLine, int nCmdShow) {
+    LoadResources(hInstance);
     WNDCLASSW wc{};
     wc.lpfnWndProc = WndProc;
     wc.hInstance = hInstance;
+    wc.hIcon = LoadIconW(hInstance, MAKEINTRESOURCEW(IDI_CABO));
     wc.lpszClassName = L"CABO";
     RegisterClassW(&wc);
-    constexpr DWORD dwStyle = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;;
+    constexpr DWORD dwStyle = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     RECT rect{ 0, 0, GAME_WIDTH, GAME_HEIGHT };
     AdjustWindowRect(&rect, dwStyle, TRUE);
     HMENU hMenu = CreateMenu();
@@ -246,5 +260,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, PSTR lpCmdLine, int nCmdShow)
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
+    ReleaseResources();
     return 0;
 }
