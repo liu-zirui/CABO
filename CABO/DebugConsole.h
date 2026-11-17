@@ -17,7 +17,11 @@
 #include <thread>
 #include <vector>
 
-extern std::atomic<bool> DEBUG;
+#ifdef _DEBUG
+inline std::atomic<bool> DEBUG = true;
+#else
+inline std::atomic<bool> DEBUG = false;
+#endif
 
 class DebugConsole {
 private:
@@ -113,7 +117,7 @@ public:
             });
     }
     template<typename... Args>
-    void log(const Args&... args) {
+    void Log(const Args&... args) {
         std::ostringstream stream;
         (stream << ... << args);
         stream << '\n';
