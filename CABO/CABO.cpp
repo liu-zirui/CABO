@@ -9,6 +9,7 @@
 #pragma comment(lib, "ole32.lib")
 
 DebugConsole console("debug.log");
+Game game(&console);
 Gdiplus::Image* cover = nullptr;
 IStream* coverStream = nullptr;
 ULONG_PTR gdiplusToken{};
@@ -223,9 +224,6 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
 }
 
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, PSTR lpCmdLine, int nCmdShow) {
-    Game game(&console, "w");
-    game.TestPlayers();
-	game.Start();
     LoadResources(hInstance);
     WNDCLASSW wc{};
     wc.lpfnWndProc = WndProc;
