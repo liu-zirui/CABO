@@ -89,40 +89,32 @@ public:
     }
     void Round() {
         InitializeRound();
-        while (current_player != CABO_caller && draw_pile.size()) {
-			Turn(current_player);
+        while (current_player != CABO_caller && deck.size()) {
+			Turn();
             ++current_player;
             if (current_player >= static_cast<int>(players.size())) current_player = 0;
         }
         EndRound();
         Sleep(10000); // Temporary sleep to simulate the end of the round
     }
-    void Turn(int player_index) {
-        if (players[player_index].is_AI) {
-            AITurn(player_index);
+    void Turn() {
+        if (players[current_player].is_AI) {
+            AITurn();
         }
         else {
             // TODO: Human turn logic
         }
     }
 
-    void AITurn(int player_index) {
+    void AITurn() {
         // TODO: AI turn logic
     }
-    void ReplaceCard(Card card) {
-
+    void CallCABO() {
+        CABO_caller = current_player;
     }
-    void ViewCard(int target_player_index, int target_hand_index) {
-
-    }
-
-    void SwapCards(
-        int player1_index, int hand1_index,
-        int player2_index, int hand2_index
-    );
-    Card DrawFromDrawPile() {
-        Card card = draw_pile.back();
-        draw_pile.pop_back();
+    Card DrawFromDeck() {
+        Card card = deck.back();
+        deck.pop_back();
         return card;
 	}
     Card DrawFromDiscardPile() {
@@ -130,12 +122,62 @@ public:
         discard_pile.pop_back();
         return card;
     }
-    void CallCABO(int player_index) {
-
-    }
-    void DiscardCard(Card card) {
+    void Discard(Card card) {
         card.face_up = true;
         discard_pile.push_back(card);
+    }
+    bool Exchange(int player_index, const std::vector<int>& hand_indices, Card card) {
+        auto& hand = players[player_index].hand;
+        hand.push_back(card);
+        bool all_same = true;
+        for (int index : hand_indices) {
+            if (hand[index].value != hand[hand_indices[0]].value) {
+                all_same = false;
+                break;
+            }
+        }
+        if (all_same) {
+            for (int index : hand_indices) {
+                Discard(hand[index]);
+            }
+            for (auto it = hand_indices.rbegin(); it != hand_indices.rend(); ++it) {
+                hand.erase(hand.begin() + *it);
+            }
+			return true;
+        }
+        else {
+            for (int index : hand_indices) {
+                hand[index].face_up = true;
+            }
+			return false;
+        }
+    }
+    int Peek(int hand_index) {
+        return players[current_player].hand[hand_index].value;
+    }
+    int Spy(int player_index, int hand_index) {
+        return players[player_index].hand[hand_index].value;
+    }
+    void Swap(int hand_index, int target_player_index, int target_hand_index) {
+        std::swap(players[current_player].hand[hand_index], players[target_player_index].hand[target_hand_index]);
+    }
+    const std::vector<Player>& GetPlayers() const {
+        return players;
+    }
+    const std::vector<Card>& GetDeck() const {
+        return deck;
+    }
+    const std::vector<Card>& GetDiscardPile() const {
+        return discard_pile;
+    }
+    int GetCurrentPlayer() const {
+        return current_player;
+    }
+    int GetCABOCaller() const {
+        return CABO_caller;
+    }
+    const std::vector<int>& GetWinners() const {
+        return winners;
     }
 
 
@@ -152,8 +194,8 @@ public:
         static int log_times = 0;
         console_ptr->Log("========== Game Log #", ++log_times, " ==========");
         LogPlayer();
-        console_ptr->Log("Draw Pile (", draw_pile.size(), " cards):");
-        LogPile(draw_pile);
+        console_ptr->Log("Draw Pile (", deck.size(), " cards):");
+        LogPile(deck);
         console_ptr->Log("Discard Pile (", discard_pile.size(), " cards):");
         LogPile(discard_pile);
         console_ptr->Log("======== End Game Log #", log_times, " ========");
@@ -179,7 +221,7 @@ public:
 private:
     DebugConsole* const console_ptr;
     std::vector<Player> players;
-    std::vector<Card> draw_pile;
+    std::vector<Card> deck;
     std::vector<Card> discard_pile;
     int current_player;
     int CABO_caller;
@@ -188,21 +230,21 @@ private:
         current_player = 0;
         CABO_caller = -1;
         for (auto& player : players) player.hand.clear();
-        draw_pile.clear();
+        deck.clear();
         discard_pile.clear();
         for (int value = 0; value <= 13; ++value) {
             int count = (value == 0 || value == 13) ? 2 : 4;
             for (int i = 0; i < count; ++i) {
-                draw_pile.push_back({ value, false });
+                deck.push_back({ value, false });
             }
         }
         std::random_device rd;
         std::mt19937 gen(rd() ^ static_cast<unsigned int>(time(nullptr)));
-        std::shuffle(draw_pile.begin(), draw_pile.end(), gen);
-        DiscardCard(DrawFromDrawPile());
+        std::shuffle(deck.begin(), deck.end(), gen);
+        Discard(DrawFromDeck());
         for (auto& player : players) {
             for (int i = 0; i < 4; ++i) {
-                player.hand.push_back(DrawFromDrawPile());
+                player.hand.push_back(DrawFromDeck());
             }
         }
     }
