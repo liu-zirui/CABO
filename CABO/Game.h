@@ -97,6 +97,14 @@ public:
         EndRound();
         Sleep(10000); // Temporary sleep to simulate the end of the round
     }
+    void RoundBegin() {
+        if (players[current_player].is_AI) {
+			// TODO: AI view 2 cards
+        }
+        else {
+            // TODO: Human view 2 cards
+        }
+    }
     void Turn() {
         if (players[current_player].is_AI) {
             AITurn();
@@ -182,6 +190,25 @@ public:
 
 
     //DEBUG
+    void LogTurn() {
+        console_ptr->Log("========== Game ==========");
+        console_ptr->Log("Current Player: ", current_player,
+            " | CABO Caller: ", CABO_caller,
+            " | Deck: ", deck.size(),
+            " | Discard: ", discard_pile.back().value);
+
+        for (int i = 0; i < players.size(); ++i) {
+            const auto& player = players[i];
+            std::string hand;
+            for (const auto& card : player.hand) {
+                hand += std::to_string(card.value);
+                hand += card.face_up ? "*" : " ";
+            }
+            console_ptr->Log(i, " | ", player.username,
+                " | Score: ", player.score,
+                " | Hand: ", hand);
+        }
+    }
     void LogPlayer() {
         static int log_times = 0;
         console_ptr->Log("========== Player Log #", ++log_times, " ==========");

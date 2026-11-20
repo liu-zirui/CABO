@@ -142,7 +142,26 @@
     <ResourceCompile Include="CABO.rc" />
   </ItemGroup>
   <ItemGroup>
+    <Image Include="CABO_assets\CABO_0.png" />
+    <Image Include="CABO_assets\CABO_1.png" />
+    <Image Include="CABO_assets\CABO_10.png" />
+    <Image Include="CABO_assets\CABO_11.png" />
+    <Image Include="CABO_assets\CABO_12.png" />
+    <Image Include="CABO_assets\CABO_13.png" />
+    <Image Include="CABO_assets\CABO_2.png" />
+    <Image Include="CABO_assets\CABO_3.png" />
+    <Image Include="CABO_assets\CABO_4.png" />
+    <Image Include="CABO_assets\CABO_5.png" />
+    <Image Include="CABO_assets\CABO_6.png" />
+    <Image Include="CABO_assets\CABO_7.png" />
+    <Image Include="CABO_assets\CABO_8.png" />
+    <Image Include="CABO_assets\CABO_9.png" />
+    <Image Include="CABO_assets\CABO_back.png" />
     <Image Include="CABO_assets\CABO_cover.png" />
+    <Image Include="CABO_assets\CABO_hint_CN_abilities.png" />
+    <Image Include="CABO_assets\CABO_hint_CN_rules.png" />
+    <Image Include="CABO_assets\CABO_hint_EN_abilities.png" />
+    <Image Include="CABO_assets\CABO_hint_EN_rules.png" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

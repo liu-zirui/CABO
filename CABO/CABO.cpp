@@ -10,8 +10,8 @@
 
 DebugConsole console("debug.log");
 Game game(&console);
-Gdiplus::Image* cover = nullptr;
-IStream* coverStream = nullptr;
+Gdiplus::Image* images[20]{};
+IStream* imageStreams[20]{};
 ULONG_PTR gdiplusToken{};
 
 enum class Language {
@@ -35,26 +35,28 @@ constexpr int GAME_HEIGHT = 480;
 bool flipped = false;
 bool enlarged = false;
 
-void LoadResources(HINSTANCE hInstance) {
+void LoadImageResources(HINSTANCE hInstance) {
     Gdiplus::GdiplusStartupInput input{};
     Gdiplus::GdiplusStartup(&gdiplusToken, &input, nullptr);
-    HRSRC resource = FindResourceW(hInstance, MAKEINTRESOURCEW(IDR_CABO_COVER), MAKEINTRESOURCEW(10));
-    HGLOBAL loadedResource = LoadResource(hInstance, resource);
-    DWORD size = SizeofResource(hInstance, resource);
-    const void* data = LockResource(loadedResource);
-    HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, size);
-    void* buffer = GlobalLock(memory);
-    CopyMemory(buffer, data, size);
-    GlobalUnlock(memory);
-    CreateStreamOnHGlobal(memory, TRUE, &coverStream);
-    cover = Gdiplus::Image::FromStream(coverStream);
+    for (int i = 0; i < 20; ++i) {
+        HRSRC resource = FindResourceW(hInstance, MAKEINTRESOURCEW(IDR_CABO_IMAGE_BASE + i), MAKEINTRESOURCEW(10));
+        HGLOBAL loadedResource = LoadResource(hInstance, resource);
+        DWORD size = SizeofResource(hInstance, resource);
+        const void* data = LockResource(loadedResource);
+        HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, size);
+        void* buffer = GlobalLock(memory);
+        CopyMemory(buffer, data, size);
+        GlobalUnlock(memory);
+        CreateStreamOnHGlobal(memory, TRUE, &imageStreams[i]);
+        images[i] = Gdiplus::Image::FromStream(imageStreams[i]);
+    }
 }
 
-void ReleaseResources() {
-    delete cover;
-    cover = nullptr;
-    coverStream->Release();
-    coverStream = nullptr;
+void ReleaseImageResources() {
+    for (int i = 0; i < 20; ++i) {
+        delete images[i];
+        imageStreams[i]->Release();
+    }
     Gdiplus::GdiplusShutdown(gdiplusToken);
 }
 
@@ -207,7 +209,19 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
             );
             graphics.SetTransform(&transform);
             graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
-            graphics.DrawImage(cover, 0.0f, 0.0f, 480.0f, 480.0f);
+            graphics.DrawImage(images[IDR_CABO_COVER - IDR_CABO_IMAGE_BASE], 0.0f, 0.0f, 480.0f, 480.0f);
+            for (int i = 0; i < 19; ++i) {
+                int col = i % 5;
+                int row = i / 5;
+
+                graphics.DrawImage(
+                    images[i],
+                    490.0f + col * 94,
+                    10.0f + row * 115,
+                    90.0f,
+                    110.0f
+                );
+            }
         }
         console.Log("WM_PAINT, flipped: ", flipped, ", enlarged: ", enlarged);
         EndPaint(hwnd, &ps);
@@ -224,11 +238,11 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
 }
 
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, PSTR lpCmdLine, int nCmdShow) {
-    LoadResources(hInstance);
+    LoadImageResources(hInstance);
     WNDCLASSW wc{};
     wc.lpfnWndProc = WndProc;
     wc.hInstance = hInstance;
-    wc.hIcon = LoadIconW(hInstance, MAKEINTRESOURCEW(IDI_CABO));
+    wc.hIcon = LoadIconW(hInstance, MAKEINTRESOURCEW(IDI_CABO_ICON));
     wc.lpszClassName = L"CABO";
     RegisterClassW(&wc);
     constexpr DWORD dwStyle = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
@@ -262,6 +276,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, PSTR lpCmdLine, int nCmdShow)
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
-    ReleaseResources();
+    ReleaseImageResources();
     return 0;
 }

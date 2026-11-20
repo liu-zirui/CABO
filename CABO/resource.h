@@ -1,4 +1,25 @@
 #pragma once
 
-#define IDI_CABO 1
-#define IDR_CABO_COVER 2
+#define IDI_CABO_ICON 1
+
+#define IDR_CABO_IMAGE_BASE 100
+#define IDR_CABO_0 100
+#define IDR_CABO_1 101
+#define IDR_CABO_2 102
+#define IDR_CABO_3 103
+#define IDR_CABO_4 104
+#define IDR_CABO_5 105
+#define IDR_CABO_6 106
+#define IDR_CABO_7 107
+#define IDR_CABO_8 108
+#define IDR_CABO_9 109
+#define IDR_CABO_10 110
+#define IDR_CABO_11 111
+#define IDR_CABO_12 112
+#define IDR_CABO_13 113
+#define IDR_CABO_BACK 114
+#define IDR_CABO_HINT_CN_RULES 115
+#define IDR_CABO_HINT_CN_ABILITIES 116
+#define IDR_CABO_HINT_EN_RULES 117
+#define IDR_CABO_HINT_EN_ABILITIES 118
+#define IDR_CABO_COVER 119
