@@ -3,6 +3,7 @@
 #define IDI_CABO_ICON 1
 
 #define IDR_CABO_IMAGE_BASE 100
+#define IDR_CABO_IMAGE_COUNT 20
 #define IDR_CABO_0 100
 #define IDR_CABO_1 101
 #define IDR_CABO_2 102

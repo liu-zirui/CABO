@@ -133,6 +133,7 @@
   <ItemGroup>
     <ClInclude Include="DebugConsole.h" />
     <ClInclude Include="Game.h" />
+    <ClInclude Include="Image.h" />
     <ClInclude Include="resource.h" />
   </ItemGroup>
   <ItemGroup>

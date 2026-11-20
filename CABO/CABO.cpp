@@ -1,18 +1,13 @@
 #include <Windows.h>
-#include <objbase.h>
 #include <gdiplus.h>
 #include "DebugConsole.h"
 #include "resource.h"
 #include "Game.h"
-
-#pragma comment(lib, "gdiplus.lib")
-#pragma comment(lib, "ole32.lib")
+#include "Image.h"
 
 DebugConsole console("debug.log");
 Game game(&console);
-Gdiplus::Image* images[20]{};
-IStream* imageStreams[20]{};
-ULONG_PTR gdiplusToken{};
+Image images(GetModuleHandleW(nullptr), IDR_CABO_IMAGE_BASE, IDR_CABO_IMAGE_COUNT);
 
 enum class Language {
     Chinese,
@@ -34,31 +29,6 @@ constexpr int GAME_WIDTH = 960;
 constexpr int GAME_HEIGHT = 480;
 bool flipped = false;
 bool enlarged = false;
-
-void LoadImageResources(HINSTANCE hInstance) {
-    Gdiplus::GdiplusStartupInput input{};
-    Gdiplus::GdiplusStartup(&gdiplusToken, &input, nullptr);
-    for (int i = 0; i < 20; ++i) {
-        HRSRC resource = FindResourceW(hInstance, MAKEINTRESOURCEW(IDR_CABO_IMAGE_BASE + i), MAKEINTRESOURCEW(10));
-        HGLOBAL loadedResource = LoadResource(hInstance, resource);
-        DWORD size = SizeofResource(hInstance, resource);
-        const void* data = LockResource(loadedResource);
-        HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, size);
-        void* buffer = GlobalLock(memory);
-        CopyMemory(buffer, data, size);
-        GlobalUnlock(memory);
-        CreateStreamOnHGlobal(memory, TRUE, &imageStreams[i]);
-        images[i] = Gdiplus::Image::FromStream(imageStreams[i]);
-    }
-}
-
-void ReleaseImageResources() {
-    for (int i = 0; i < 20; ++i) {
-        delete images[i];
-        imageStreams[i]->Release();
-    }
-    Gdiplus::GdiplusShutdown(gdiplusToken);
-}
 
 void UpdateWindowSize(HWND hwnd) {
     int scale = enlarged ? 2 : 1;
@@ -209,7 +179,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
             );
             graphics.SetTransform(&transform);
             graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
-            graphics.DrawImage(images[IDR_CABO_COVER - IDR_CABO_IMAGE_BASE], 0.0f, 0.0f, 480.0f, 480.0f);
+            graphics.DrawImage(
+                images[IDR_CABO_COVER - IDR_CABO_IMAGE_BASE],
+                0.0f, 0.0f, 480.0f, 480.0f
+            );
             for (int i = 0; i < 19; ++i) {
                 int col = i % 5;
                 int row = i / 5;
@@ -218,8 +191,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
                     images[i],
                     490.0f + col * 94,
                     10.0f + row * 115,
-                    90.0f,
-                    110.0f
+                    90.0f, 110.0f
                 );
             }
         }
@@ -238,7 +210,6 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
 }
 
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, PSTR lpCmdLine, int nCmdShow) {
-    LoadImageResources(hInstance);
     WNDCLASSW wc{};
     wc.lpfnWndProc = WndProc;
     wc.hInstance = hInstance;
@@ -276,6 +247,5 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, PSTR lpCmdLine, int nCmdShow)
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
-    ReleaseImageResources();
     return 0;
 }
