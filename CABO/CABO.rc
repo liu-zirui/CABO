@@ -1,3 +1,6 @@
+#pragma code_page(65001)
+
+#include <winres.h>
 #include "resource.h"
 
 IDI_CABO_ICON ICON "CABO_assets/CABO_icon.ico"
@@ -22,3 +25,95 @@ IDR_CABO_HINT_CN_ABILITIES RCDATA "CABO_assets/CABO_hint_CN_abilities.png"
 IDR_CABO_HINT_EN_RULES RCDATA "CABO_assets/CABO_hint_EN_rules.png"
 IDR_CABO_HINT_EN_ABILITIES RCDATA "CABO_assets/CABO_hint_EN_abilities.png"
 IDR_CABO_COVER RCDATA "CABO_assets/CABO_cover.png"
+
+STRINGTABLE
+LANGUAGE LANG_CHINESE, SUBLANG_CHINESE_SIMPLIFIED
+BEGIN
+IDS_APP_TITLE         L"CABO"
+IDS_MENU_LANGUAGE     L"语言 / Language"
+IDS_LANGUAGE_CHINESE  L"中文"
+IDS_LANGUAGE_ENGLISH  L"English"
+IDS_MENU_WINDOW_SIZE  L"窗口尺寸"
+IDS_MENU_SMALL        L"小 (960×480)"
+IDS_MENU_LARGE        L"大 (1920×960)"
+IDS_MENU_FLIP         L"翻转"
+IDS_MENU_HELP         L"帮助"
+IDS_HELP_CONTENT L"这是一个支持2-4人的卡牌游戏。\012\012\
+每轮开始时，每位玩家获得4张牌，并可以查看其中2张。\012\012\
+玩家需要通过换牌，尽可能降低自己手牌的数字总和。\012\012\
+每回合，玩家可以从牌堆或弃牌堆抽取一张牌，\
+也可以选择喊CABO，结束自己的回合。\012\012\
+玩家可以用抽取的牌交换自己任意数量的手牌，\
+但所有被交换的牌必须具有相同的数字。\
+如果交换失败，所有被交换的牌将放回原位并保持正面朝上，\
+玩家还必须保留抽取的牌。\012\012\
+从弃牌堆获得的牌必须保持正面朝上。\012\012\
+从牌堆抽取的特殊牌可以弃置并发动以下技能：\012\
+7、8：查看自己的一张手牌。\012\
+9、10：查看其他玩家的一张手牌。\012\
+11、12：与其他玩家交换一张手牌。\012\012\
+当一名玩家喊出CABO后，其他玩家各有最后一个回合，\
+随后进行计分。如果牌堆耗尽，本轮也将结束并计分。\012\012\
+没有喊CABO的玩家，得分为自己手牌数字的总和。\012\012\
+对于喊CABO的玩家，如果其手牌总和是所有玩家中最低的\
+（允许并列），则得0分；否则，得分为手牌总和加10分。\012\012\
+每轮结算时，如果一名玩家恰好持有两张12和两张13，\
+且没有其他手牌，则该玩家得0分，其他所有玩家各得50分。\012\012\
+如果一名玩家的累计得分恰好达到100分，\
+则自动重置为50分，每名玩家每局游戏仅限一次。\012\012\
+当至少一名玩家的累计得分超过100分时，游戏结束。\012\012\
+累计得分最低的玩家获胜。\
+如果两名或更多玩家的累计得分并列最低，\
+则比较他们最后一轮的得分。\
+如果最后一轮得分仍然相同，则共同获胜。"
+END
+
+STRINGTABLE
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+BEGIN
+IDS_APP_TITLE         L"CABO"
+IDS_MENU_LANGUAGE     L"语言 / Language"
+IDS_LANGUAGE_CHINESE  L"中文"
+IDS_LANGUAGE_ENGLISH  L"English"
+IDS_MENU_WINDOW_SIZE  L"Window Size"
+IDS_MENU_SMALL        L"Small (960×480)"
+IDS_MENU_LARGE        L"Large (1920×960)"
+IDS_MENU_FLIP         L"Flip"
+IDS_MENU_HELP         L"Help"
+IDS_HELP_CONTENT L"This is a card game for 2-4 players.\012\012\
+At the beginning of each round, every player receives 4 cards \
+and may look at 2 of them.\012\012\
+Players try to minimize the total value of their cards \
+by exchanging cards.\012\012\
+On each turn, a player may draw a card from the draw pile \
+or discard pile, or call CABO instead.\012\012\
+Players may exchange any number of their cards for the drawn card, \
+but all exchanged cards must have the same value. \
+If the exchange fails, all selected cards are returned to their \
+original positions face up, and the drawn card must be kept.\012\012\
+Cards taken from the discard pile must remain face up.\012\012\
+Special cards drawn from the draw pile may be discarded \
+to activate the following abilities:\012\
+7, 8: Peek at one of your own cards.\012\
+9, 10: Spy on one card belonging to another player.\012\
+11, 12: Swap one card with another player.\012\012\
+When a player calls CABO, each other player takes one final turn \
+before scoring. If the draw pile is depleted, \
+the round also ends and scores are calculated.\012\012\
+Players who did not call CABO score the sum of their cards.\012\012\
+If the player who called CABO has the lowest card total \
+(including ties), they score 0 points. \
+Otherwise, they score their card total plus 10 points.\012\012\
+At the end of a round, if a player has exactly two 12s \
+and two 13s, with no other cards, that player scores 0 points \
+and every other player scores 50 points.\012\012\
+If a player's cumulative score reaches exactly 100 points, \
+it is automatically reset to 50 points. \
+This may happen only once per player per game.\012\012\
+The game ends when at least one player's cumulative score \
+exceeds 100 points.\012\012\
+The player with the lowest cumulative score wins. \
+If two or more players are tied for the lowest total score, \
+the player with the lowest score in the final round wins. \
+If they are still tied, they share the victory."
+END

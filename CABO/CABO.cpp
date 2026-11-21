@@ -1,5 +1,6 @@
 #include <Windows.h>
 #include <gdiplus.h>
+#include <string>
 #include "DebugConsole.h"
 #include "resource.h"
 #include "Game.h"
@@ -14,8 +15,13 @@ enum class Language {
     English
 };
 Language language = Language::Chinese;
-const wchar_t* Text(const wchar_t* chinese, const wchar_t* english) {
-    return language == Language::Chinese ? chinese : english;
+std::wstring Text(UINT id) {
+    HMODULE exe = GetModuleHandleW(nullptr);
+    WORD lang = language == Language::Chinese ? MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_SIMPLIFIED) : MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US);
+    HRSRC res = FindResourceExW(exe, MAKEINTRESOURCEW(6), MAKEINTRESOURCEW(id / 16 + 1), lang);
+    const WORD* p = static_cast<const WORD*>(LockResource(LoadResource(exe, res)));
+    for (UINT i = 0; i < id % 16; ++i) p += *p + 1;
+    return std::wstring(reinterpret_cast<const wchar_t*>(p + 1), *p);
 }
 
 constexpr UINT ID_CHINESE = 1001;
@@ -54,13 +60,17 @@ void UpdateLanguage(HWND hwnd) {
     HMENU hMenu = GetMenu(hwnd);
     HMENU hLanguageMenu = GetSubMenu(hMenu, 0);
     HMENU hScaleMenu = GetSubMenu(hMenu, 1);
-    ModifyMenuW(hMenu, 1, MF_BYPOSITION | MF_STRING | MF_POPUP, reinterpret_cast<UINT_PTR>(hScaleMenu), Text(L"窗口尺寸", L"Window Size"));
-    ModifyMenuW(hScaleMenu, ID_SMALL, MF_BYCOMMAND | MF_STRING, ID_SMALL, Text(L"小 (960×480)", L"Small (960×480)"));
-    ModifyMenuW(hScaleMenu, ID_LARGE, MF_BYCOMMAND | MF_STRING, ID_LARGE, Text(L"大 (1920×960)", L"Large (1920×960)"));
-    ModifyMenuW(hMenu, ID_FLIP, MF_BYCOMMAND | MF_STRING, ID_FLIP, Text(L"翻转", L"Flip"));
-    ModifyMenuW(hMenu, ID_HELP, MF_BYCOMMAND | MF_STRING, ID_HELP, Text(L"帮助", L"Help"));
+    ModifyMenuW(hMenu, 0, MF_BYPOSITION | MF_STRING | MF_POPUP, reinterpret_cast<UINT_PTR>(hLanguageMenu), Text(IDS_MENU_LANGUAGE).c_str());
+    ModifyMenuW(hMenu, 1, MF_BYPOSITION | MF_STRING | MF_POPUP, reinterpret_cast<UINT_PTR>(hScaleMenu), Text(IDS_MENU_WINDOW_SIZE).c_str());
+    ModifyMenuW(hLanguageMenu, ID_CHINESE, MF_BYCOMMAND | MF_STRING, ID_CHINESE, Text(IDS_LANGUAGE_CHINESE).c_str());
+    ModifyMenuW(hLanguageMenu, ID_ENGLISH, MF_BYCOMMAND | MF_STRING, ID_ENGLISH, Text(IDS_LANGUAGE_ENGLISH).c_str());
+    ModifyMenuW(hScaleMenu, ID_SMALL, MF_BYCOMMAND | MF_STRING, ID_SMALL, Text(IDS_MENU_SMALL).c_str());
+    ModifyMenuW(hScaleMenu, ID_LARGE, MF_BYCOMMAND | MF_STRING, ID_LARGE, Text(IDS_MENU_LARGE).c_str());
+    ModifyMenuW(hMenu, ID_FLIP, MF_BYCOMMAND | MF_STRING, ID_FLIP, Text(IDS_MENU_FLIP).c_str());
+    ModifyMenuW(hMenu, ID_HELP, MF_BYCOMMAND | MF_STRING, ID_HELP, Text(IDS_MENU_HELP).c_str());
     CheckMenuItem(hLanguageMenu, ID_CHINESE, MF_BYCOMMAND | (language == Language::Chinese ? MF_CHECKED : MF_UNCHECKED));
     CheckMenuItem(hLanguageMenu, ID_ENGLISH, MF_BYCOMMAND | (language == Language::English ? MF_CHECKED : MF_UNCHECKED));
+    SetWindowTextW(hwnd, Text(IDS_APP_TITLE).c_str());
     DrawMenuBar(hwnd);
 }
 
@@ -91,73 +101,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
         case ID_HELP:
             MessageBoxW(
                 hwnd,
-                Text(
-                    L"这是一个支持2-4人的卡牌游戏。\n\n"
-                    L"每轮开始时，每位玩家获得4张牌，并可以查看其中2张。\n\n"
-                    L"玩家需要通过换牌，尽可能降低自己手牌的数字总和。\n\n"
-                    L"每回合，玩家可以从牌堆或弃牌堆抽取一张牌，"
-                    L"也可以选择喊CABO，结束自己的回合。\n\n"
-                    L"玩家可以用抽取的牌交换自己任意数量的手牌，"
-                    L"但所有被交换的牌必须具有相同的数字。"
-                    L"如果交换失败，所有被交换的牌将放回原位并保持正面朝上，"
-                    L"玩家还必须保留抽取的牌。\n\n"
-                    L"从弃牌堆获得的牌必须保持正面朝上。\n\n"
-                    L"从牌堆抽取的特殊牌可以弃置并发动以下技能：\n"
-                    L"7、8：查看自己的一张手牌。\n"
-                    L"9、10：查看其他玩家的一张手牌。\n"
-                    L"11、12：与其他玩家交换一张手牌。\n\n"
-                    L"当一名玩家喊出CABO后，其他玩家各有最后一个回合，"
-                    L"随后进行计分。如果牌堆耗尽，本轮也将结束并计分。\n\n"
-                    L"没有喊CABO的玩家，得分为自己手牌数字的总和。\n\n"
-                    L"对于喊CABO的玩家，如果其手牌总和是所有玩家中最低的"
-                    L"（允许并列），则得0分；否则，得分为手牌总和加10分。\n\n"
-                    L"每轮结算时，如果一名玩家恰好持有两张12和两张13，"
-                    L"且没有其他手牌，则该玩家得0分，其他所有玩家各得50分。\n\n"
-                    L"如果一名玩家的累计得分恰好达到100分，"
-                    L"则自动重置为50分，每名玩家每局游戏仅限一次。\n\n"
-                    L"当至少一名玩家的累计得分超过100分时，游戏结束。\n\n"
-                    L"累计得分最低的玩家获胜。"
-                    L"如果两名或更多玩家的累计得分并列最低，"
-                    L"则比较他们最后一轮的得分。"
-                    L"如果最后一轮得分仍然相同，则共同获胜。",
-                    L"This is a card game for 2-4 players.\n\n"
-                    L"At the beginning of each round, every player receives 4 cards "
-                    L"and may look at 2 of them.\n\n"
-                    L"Players try to minimize the total value of their cards "
-                    L"by exchanging cards.\n\n"
-                    L"On each turn, a player may draw a card from the draw pile "
-                    L"or discard pile, or call CABO instead.\n\n"
-                    L"Players may exchange any number of their cards for the drawn card, "
-                    L"but all exchanged cards must have the same value. "
-                    L"If the exchange fails, all selected cards are returned to their "
-                    L"original positions face up, and the drawn card must be kept.\n\n"
-                    L"Cards taken from the discard pile must remain face up.\n\n"
-                    L"Special cards drawn from the draw pile may be discarded "
-                    L"to activate the following abilities:\n"
-                    L"7, 8: Peek at one of your own cards.\n"
-                    L"9, 10: Spy on one card belonging to another player.\n"
-                    L"11, 12: Swap one card with another player.\n\n"
-                    L"When a player calls CABO, each other player takes one final turn "
-                    L"before scoring. If the draw pile is depleted, "
-                    L"the round also ends and scores are calculated.\n\n"
-                    L"Players who did not call CABO score the sum of their cards.\n\n"
-                    L"If the player who called CABO has the lowest card total "
-                    L"(including ties), they score 0 points. "
-                    L"Otherwise, they score their card total plus 10 points.\n\n"
-                    L"At the end of a round, if a player has exactly two 12s "
-                    L"and two 13s, with no other cards, that player scores 0 points "
-                    L"and every other player scores 50 points.\n\n"
-                    L"If a player's cumulative score reaches exactly 100 points, "
-                    L"it is automatically reset to 50 points. "
-                    L"This may happen only once per player per game.\n\n"
-                    L"The game ends when at least one player's cumulative score "
-                    L"exceeds 100 points.\n\n"
-                    L"The player with the lowest cumulative score wins. "
-                    L"If two or more players are tied for the lowest total score, "
-                    L"the player with the lowest score in the final round wins. "
-                    L"If they are still tied, they share the victory."
-                ),
-                Text(L"帮助", L"Help"),
+                Text(IDS_HELP_CONTENT).c_str(),
+                Text(IDS_MENU_HELP).c_str(),
                 MB_OK
             );
             return 0;
@@ -221,23 +166,17 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, PSTR lpCmdLine, int nCmdShow)
     AdjustWindowRect(&rect, dwStyle, TRUE);
     HMENU hMenu = CreateMenu();
     HMENU hLanguageMenu = CreatePopupMenu();
-    AppendMenuW(hLanguageMenu, MF_STRING, ID_CHINESE, L"中文");
-    AppendMenuW(hLanguageMenu, MF_STRING, ID_ENGLISH, L"English");
-    AppendMenuW(hMenu, MF_POPUP, reinterpret_cast<UINT_PTR>(hLanguageMenu), L"语言 / Language");
+    AppendMenuW(hLanguageMenu, MF_STRING, ID_CHINESE, Text(IDS_LANGUAGE_CHINESE).c_str());
+    AppendMenuW(hLanguageMenu, MF_STRING, ID_ENGLISH, Text(IDS_LANGUAGE_ENGLISH).c_str());
+    AppendMenuW(hMenu, MF_POPUP, reinterpret_cast<UINT_PTR>(hLanguageMenu), Text(IDS_MENU_LANGUAGE).c_str());
     HMENU hScaleMenu = CreatePopupMenu();
-    AppendMenuW(hScaleMenu, MF_STRING, ID_SMALL, Text(L"小 (960×480)", L"Small (960×480)"));
-    AppendMenuW(hScaleMenu, MF_STRING, ID_LARGE, Text(L"大 (1920×960)", L"Large (1920×960)"));
-    AppendMenuW(hMenu, MF_POPUP, reinterpret_cast<UINT_PTR>(hScaleMenu), Text(L"窗口尺寸", L"Window Size"));
-    AppendMenuW(hMenu, MF_STRING, ID_FLIP, Text(L"翻转", L"Flip"));
-    AppendMenuW(hMenu, MF_STRING, ID_HELP, Text(L"帮助", L"Help"));
-    HWND hwnd = CreateWindowExW(
-        0, L"CABO", L"CABO",
-        dwStyle,
-        CW_USEDEFAULT, CW_USEDEFAULT,
-        rect.right - rect.left,
-        rect.bottom - rect.top,
-        nullptr, hMenu, hInstance, nullptr
-    );
+    AppendMenuW(hScaleMenu, MF_STRING, ID_SMALL, Text(IDS_MENU_SMALL).c_str());
+    AppendMenuW(hScaleMenu, MF_STRING, ID_LARGE, Text(IDS_MENU_LARGE).c_str());
+    AppendMenuW(hMenu, MF_POPUP, reinterpret_cast<UINT_PTR>(hScaleMenu), Text(IDS_MENU_WINDOW_SIZE).c_str());
+    AppendMenuW(hMenu, MF_STRING, ID_FLIP, Text(IDS_MENU_FLIP).c_str());
+    AppendMenuW(hMenu, MF_STRING, ID_HELP, Text(IDS_MENU_HELP).c_str());
+    HWND hwnd = CreateWindowExW(0, L"CABO", Text(IDS_APP_TITLE).c_str(), dwStyle, CW_USEDEFAULT, CW_USEDEFAULT,
+        rect.right - rect.left, rect.bottom - rect.top, nullptr, hMenu, hInstance, nullptr);
     UpdateLanguage(hwnd);
     UpdateWindowSize(hwnd);
     ShowWindow(hwnd, SW_SHOW);
