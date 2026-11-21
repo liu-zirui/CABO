@@ -9,19 +9,7 @@
 
 #include "DebugConsole.h"
 
-struct Card {
-    int value;
-    bool face_up = false;
-};
-
-struct Player {
-    std::string username;
-    std::vector<Card> hand;
-    int score = 0;
-    int last_turn_score = 0;
-    bool has_used_score_reduction = false;
-    bool is_AI = false;
-};
+using AIMemory = std::map<int, std::map<int, int>>;
 
 inline std::vector<std::string> AI_names = [] {
     std::vector<std::string> names = {
@@ -34,86 +22,68 @@ inline std::vector<std::string> AI_names = [] {
     return names;
     }();
 
-std::map<int, std::vector<int>> AI_memory;
+struct Card {
+    int value;
+    bool face_up = false;
+};
+
+struct Player {
+    std::string username;
+    std::vector<Card> hand;
+    int score = 0;
+    int last_turn_score = 0;
+    bool has_used_score_reduction = false;
+    bool is_AI = false;
+    std::unique_ptr<AIMemory> memory = nullptr;
+};
 
 class Game {
 public:
     Game(DebugConsole* console_ptr)
         : console_ptr(console_ptr) {
     }
-    void AddPlayer(Player player) {
-        players.push_back(player);
+    void AddPlayer(const std::string& username) {
+        Player player;
+        player.username = username;
+        players.push_back(std::move(player));
+
         LogPlayer();
     }
     void AddAIPlayer() {
-		int index = static_cast<int>(players.size());
         Player AI;
         AI.username = "AI player " + AI_names.back();
         AI_names.pop_back();
-		AI.is_AI = true;
-        players.push_back(AI);
-        AI_memory[index] = std::vector<int>(49, -1);
+        AI.is_AI = true;
+        AI.memory = std::make_unique<AIMemory>();
+        players.push_back(std::move(AI));
+
         LogPlayer();
     }
     void RemovePlayer(int index) {
-        std::vector<Player> new_players;
-        for(int i = 0; i < index; ++i) {
-			new_players.push_back(players[i]);
-		}
-        if (players[index].is_AI) {
-            AI_names.push_back(players[index].username.substr(std::string("AI player ").size()));
-            AI_memory.erase(index);
-		}
-        for (int i = index + 1; i < static_cast<int>(players.size()); ++i) {
-            if (players[i].is_AI) {
-                AI_memory[i - 1] = AI_memory[i];
-                AI_memory.erase(i);
-            }
-            new_players.push_back(players[i]);
-        }
-        players = new_players;
+        if (players[index].is_AI) AI_names.push_back(players[index].username.substr(std::string("AI player ").size()));players.erase(players.begin() + index);
+
         LogPlayer();
     }
-    void Start() {
+    void NewGame() {
         winners.clear();
         for (auto& player : players) {
             player.score = 0;
             player.last_turn_score = 0;
             player.has_used_score_reduction = false;
         }
-        while (!GameOver()) {
-			Round();
-            LogGame();
-        }
-		//TODO: print winners
-    }
-    void Round() {
         InitializeRound();
-        while (current_player != CABO_caller && deck.size()) {
-			Turn();
-            ++current_player;
-            if (current_player >= static_cast<int>(players.size())) current_player = 0;
-        }
-        EndRound();
-        Sleep(10000); // Temporary sleep to simulate the end of the round
     }
-    void RoundBegin() {
-        if (players[current_player].is_AI) {
-			// TODO: AI view 2 cards
-        }
-        else {
-            // TODO: Human view 2 cards
-        }
+    void NextTrun() {
+        while (RoundContinues()) {
+            if (players[current_player].is_AI) {
+                AITurn();
+            }
+            else {
+                break;
+            }
+			NextPlayer();
+		}
     }
-    void Turn() {
-        if (players[current_player].is_AI) {
-            AITurn();
-        }
-        else {
-            // TODO: Human turn logic
-        }
-    }
-
     void AITurn() {
         // TODO: AI turn logic
     }
@@ -187,95 +157,30 @@ public:
     const std::vector<int>& GetWinners() const {
         return winners;
     }
-
-
-    //DEBUG
-    void LogTurn() {
-        console_ptr->Log("========== Game ==========");
-        console_ptr->Log("Current Player: ", current_player,
-            " | CABO Caller: ", CABO_caller,
-            " | Deck: ", deck.size(),
-            " | Discard: ", discard_pile.back().value);
-
-        for (int i = 0; i < players.size(); ++i) {
-            const auto& player = players[i];
-            std::string hand;
-            for (const auto& card : player.hand) {
-                hand += std::to_string(card.value);
-                hand += card.face_up ? "*" : " ";
-            }
-            console_ptr->Log(i, " | ", player.username,
-                " | Score: ", player.score,
-                " | Hand: ", hand);
-        }
-    }
-    void LogPlayer() {
-        static int log_times = 0;
-        console_ptr->Log("========== Player Log #", ++log_times, " ==========");
-        for (int i = 0; i < players.size(); ++i) {
-            LogPlayer(i);
-        }
-        console_ptr->Log("======== End Player Log #", log_times, " ========");
-    }
-    void LogGame() {
-        static int log_times = 0;
-        console_ptr->Log("========== Game Log #", ++log_times, " ==========");
-        LogPlayer();
-        console_ptr->Log("Draw Pile (", deck.size(), " cards):");
-        LogPile(deck);
-        console_ptr->Log("Discard Pile (", discard_pile.size(), " cards):");
-        LogPile(discard_pile);
-        console_ptr->Log("======== End Game Log #", log_times, " ========");
-    }
-    void LogPile(const std::vector<Card>& pile) {
-        for (int i = 0; i < pile.size(); ++i) {
-            const Card& card = pile[i];
-            console_ptr->Log(
-                "  Card ", i,
-                " | Value: ", card.value,
-                " | FaceUp: ", card.face_up ? "true" : "false"
-            );
-        }
-    }
-    void LogPlayer(int i) {
-        const Player& player = players[i];
-        console_ptr->Log("Player ", i);
-        console_ptr->Log("Username: ", player.username);
-        console_ptr->Log("Score: ", player.score);
-        console_ptr->Log("Hand:");
-        LogPile(player.hand);
-    }
 private:
     DebugConsole* const console_ptr;
     std::vector<Player> players;
+    std::vector<int> winners;
     std::vector<Card> deck;
     std::vector<Card> discard_pile;
     int current_player;
     int CABO_caller;
-	std::vector<int> winners;
-    void InitializeRound() {
-        current_player = 0;
-        CABO_caller = -1;
-        for (auto& player : players) player.hand.clear();
-        deck.clear();
-        discard_pile.clear();
-        for (int value = 0; value <= 13; ++value) {
-            int count = (value == 0 || value == 13) ? 2 : 4;
-            for (int i = 0; i < count; ++i) {
-                deck.push_back({ value, false });
-            }
-        }
-        std::random_device rd;
-        std::mt19937 gen(rd() ^ static_cast<unsigned int>(time(nullptr)));
-        std::shuffle(deck.begin(), deck.end(), gen);
-        Discard(DrawFromDeck());
-        for (auto& player : players) {
-            for (int i = 0; i < 4; ++i) {
-                player.hand.push_back(DrawFromDeck());
-            }
-        }
+    inline void NextPlayer() {
+        ++current_player;
+        if (current_player >= static_cast<int>(players.size())) current_player = 0;
     }
-    int Bomb() const {
+    inline void ShuffleDeck(unsigned int seed = 0) {
+        if (seed == 0) {
+            std::random_device rd;
+            seed = rd() ^ static_cast<unsigned int>(time(nullptr));
+        }
+        std::mt19937 gen(seed);
+        std::shuffle(deck.begin(), deck.end(), gen);
+    }
+    inline bool RoundContinues() const {
+        return current_player != CABO_caller && !deck.empty();
+    }
+    inline int Bomb() const {
         for (int i = 0; i < players.size(); ++i) {
             int count12 = 0;
             int count13 = 0;
@@ -287,6 +192,35 @@ private:
         }
         return -1;
     }
+    void InitializeRound() {
+        current_player = 0;
+        for (int i = 1; i < static_cast<int>(players.size()); ++i) {
+            if (players[i].score > players[current_player].score) {
+                current_player = i;
+            }
+        }
+        CABO_caller = -1;
+        for (auto& player : players) player.hand.clear();
+        deck.clear();
+        discard_pile.clear();
+        for (int value = 0; value <= 13; ++value) {
+            int count = (value == 0 || value == 13) ? 2 : 4;
+            for (int i = 0; i < count; ++i) {
+                deck.push_back({ value, false });
+            }
+        }
+        ShuffleDeck(0);
+        Discard(DrawFromDeck());
+        for (auto& player : players) {
+            for (int i = 0; i < 4; ++i) {
+                player.hand.push_back(DrawFromDeck());
+            }
+        }
+    }
+
+
+
+
     void EndRound() {
 		int bomb_player_index = Bomb();
         if (bomb_player_index != -1) {
@@ -349,4 +283,62 @@ private:
         }
 		return true;
 	}
+
+
+    //DEBUG
+    void LogTurn() {
+        console_ptr->Log("========== Game ==========");
+        console_ptr->Log("Current Player: ", current_player,
+            " | CABO Caller: ", CABO_caller,
+            " | Deck: ", deck.size(),
+            " | Discard: ", discard_pile.back().value);
+
+        for (int i = 0; i < players.size(); ++i) {
+            const auto& player = players[i];
+            std::string hand;
+            for (const auto& card : player.hand) {
+                hand += std::to_string(card.value);
+                hand += card.face_up ? "*" : " ";
+            }
+            console_ptr->Log(i, " | ", player.username,
+                " | Score: ", player.score,
+                " | Hand: ", hand);
+        }
+    }
+    void LogPlayer() {
+        static int log_times = 0;
+        console_ptr->Log("========== Player Log #", ++log_times, " ==========");
+        for (int i = 0; i < players.size(); ++i) {
+            LogPlayer(i);
+        }
+        console_ptr->Log("======== End Player Log #", log_times, " ========");
+    }
+    void LogGame() {
+        static int log_times = 0;
+        console_ptr->Log("========== Game Log #", ++log_times, " ==========");
+        LogPlayer();
+        console_ptr->Log("Draw Pile (", deck.size(), " cards):");
+        LogPile(deck);
+        console_ptr->Log("Discard Pile (", discard_pile.size(), " cards):");
+        LogPile(discard_pile);
+        console_ptr->Log("======== End Game Log #", log_times, " ========");
+    }
+    void LogPile(const std::vector<Card>& pile) {
+        for (int i = 0; i < pile.size(); ++i) {
+            const Card& card = pile[i];
+            console_ptr->Log(
+                "  Card ", i,
+                " | Value: ", card.value,
+                " | FaceUp: ", card.face_up ? "true" : "false"
+            );
+        }
+    }
+    void LogPlayer(int i) {
+        const Player& player = players[i];
+        console_ptr->Log("Player ", i);
+        console_ptr->Log("Username: ", player.username);
+        console_ptr->Log("Score: ", player.score);
+        console_ptr->Log("Hand:");
+        LogPile(player.hand);
+    }
 };

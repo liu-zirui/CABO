@@ -21,15 +21,6 @@ inline std::atomic<bool> DEBUG = false;
 #endif
 
 class DebugConsole {
-private:
-    std::thread console_thread, keyboard_thread;
-    std::mutex m;
-    std::condition_variable cv;
-    std::vector<std::string> messages, write_buffer, print_buffer;
-    static constexpr size_t PRINT_BUFFER_SIZE = 100;
-    static constexpr int REFRESH_INTERVAL = 10;
-    static constexpr char TITLE[] = "Debug Console (Press ESC to exit)";
-    static constexpr char EXIT_MESSAGE[] = "Debug Console closed.";
 public:
     DebugConsole(const std::string& filename = "") {
         if (!DEBUG) return;
@@ -113,6 +104,11 @@ public:
             FreeConsole();
             });
     }
+    ~DebugConsole() {
+        if (console_thread.joinable()) console_thread.join();
+    }
+    DebugConsole(const DebugConsole&) = delete;
+    DebugConsole& operator=(const DebugConsole&) = delete;
     template<typename... Args>
     void Log(const Args&... args) {
         std::ostringstream stream;
@@ -125,7 +121,13 @@ public:
         }
         cv.notify_one();
     }
-    ~DebugConsole() {
-        if (console_thread.joinable()) console_thread.join();
-    }
+private:
+    std::thread console_thread, keyboard_thread;
+    std::mutex m;
+    std::condition_variable cv;
+    std::vector<std::string> messages, write_buffer, print_buffer;
+    static constexpr size_t PRINT_BUFFER_SIZE = 100;
+    static constexpr int REFRESH_INTERVAL = 10;
+    static constexpr char TITLE[] = "Debug Console (Press ESC to exit)";
+    static constexpr char EXIT_MESSAGE[] = "Debug Console closed.";
 };

@@ -34,11 +34,11 @@ public:
         }
         Gdiplus::GdiplusShutdown(gdiplusToken);
     }
+    Image(const Image&) = delete;
+    Image& operator=(const Image&) = delete;
     Gdiplus::Image* operator[](int index) const {
         return images[index];
     }
-    Image(const Image&) = delete;
-    Image& operator=(const Image&) = delete;
 private:
     std::vector<Gdiplus::Image*> images;
     std::vector<IStream*> imageStreams;

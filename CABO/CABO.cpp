@@ -148,7 +148,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, PSTR lpCmdLine, int nCmdShow)
     wc.hIcon = LoadIconW(hInstance, MAKEINTRESOURCEW(IDI_CABO_ICON));
     wc.lpszClassName = L"CABO";
     RegisterClassW(&wc);
-    constexpr DWORD dwStyle = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    constexpr DWORD dwStyle = WS_OVERLAPPEDWINDOW;
     RECT rect{ 0, 0, GAME_WIDTH, GAME_HEIGHT };
     AdjustWindowRect(&rect, dwStyle, TRUE);
     HWND hwnd = CreateWindowExW(0, L"CABO", Text(IDS_APP_TITLE).c_str(), dwStyle, CW_USEDEFAULT, CW_USEDEFAULT,
