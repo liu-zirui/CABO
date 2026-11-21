@@ -127,7 +127,6 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
                 );
             }
         }
-        console.Log("WM_PAINT, flipped: ", flipped, ", enlarged: ", enlarged);
         EndPaint(hwnd, &ps);
         return 0;
     }
@@ -142,6 +141,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
 }
 
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, PSTR lpCmdLine, int nCmdShow) {
+    game.TestAI(2);
     WNDCLASSW wc{};
     wc.lpfnWndProc = WndProc;
     wc.hInstance = hInstance;
