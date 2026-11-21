@@ -1,6 +1,13 @@
 #pragma once
 
 #define IDI_CABO_ICON 100
+#define IDR_CABO_MENU 101
+#define IDM_CHINESE 102
+#define IDM_ENGLISH 103
+#define IDM_SMALL 104
+#define IDM_LARGE 105
+#define IDM_FLIP 106
+#define IDM_HELP 107
 
 #define IDR_CABO_IMAGE_BASE 200
 #define IDR_CABO_IMAGE_COUNT 20
@@ -25,13 +32,5 @@
 #define IDR_CABO_HINT_EN_ABILITIES 218
 #define IDR_CABO_COVER 219
 
-#define IDS_APP_TITLE         400
-#define IDS_MENU_LANGUAGE     401
-#define IDS_LANGUAGE_CHINESE  402
-#define IDS_LANGUAGE_ENGLISH  403
-#define IDS_MENU_WINDOW_SIZE  404
-#define IDS_MENU_SMALL        405
-#define IDS_MENU_LARGE        406
-#define IDS_MENU_FLIP         407
-#define IDS_MENU_HELP         408
-#define IDS_HELP_CONTENT      409
+#define IDS_APP_TITLE 300
+#define IDS_HELP 301
