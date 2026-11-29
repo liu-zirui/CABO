@@ -7,7 +7,7 @@
 #include "Image.h"
 
 DebugConsole console("debug.log");
-Game game(&console);
+Game game(&console, 1);
 Image images(GetModuleHandleW(nullptr), IDR_CABO_IMAGE_BASE, IDR_CABO_IMAGE_COUNT);
 
 std::wstring Text(UINT id) {

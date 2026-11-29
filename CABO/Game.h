@@ -13,17 +13,6 @@
 
 using AIMemory = std::map<int, std::map<int, int>>;
 
-inline std::vector<std::string> AI_names = [] {
-    std::vector<std::string> names = {
-        "James", "Michael", "John", "Robert", "David", "William", "Richard", "Joseph",
-        "Mary", "Patricia", "Jennifer", "Linda", "Elizabeth", "Barbara", "Susan", "Jessica"
-    };
-    std::random_device rd;
-    std::mt19937 gen(rd() ^ static_cast<unsigned int>(time(nullptr)));
-    std::shuffle(names.begin(), names.end(), gen);
-    return names;
-    }();
-
 struct Card {
     int value;
     bool face_up = false;
@@ -41,8 +30,14 @@ struct Player {
 
 class Game {
 public:
-    Game(DebugConsole* console_ptr)
+    Game(DebugConsole* console_ptr, unsigned int seed = 0)
         : console_ptr(console_ptr) {
+        if (seed == 0) {
+            std::random_device rd;
+            seed = rd() ^ static_cast<unsigned int>(time(nullptr));
+        }
+        gen.seed(seed);
+        std::shuffle(AI_names.begin(), AI_names.end(), gen);
     }
     void AddPlayer(const std::string& username) {
         Player player;
@@ -802,6 +797,11 @@ public:
     }
 private:
     DebugConsole* const console_ptr;
+    std::mt19937 gen;
+    std::vector<std::string> AI_names = {
+    "James", "Michael", "John", "Robert", "David", "William", "Richard", "Joseph",
+    "Mary", "Patricia", "Jennifer", "Linda", "Elizabeth", "Barbara", "Susan", "Jessica"
+    };
     int owner_index = -1;
     std::vector<Player> players;
     std::vector<int> winners;
@@ -809,14 +809,6 @@ private:
     std::vector<Card> discard_pile;
     int current_player;
     int CABO_caller;
-    inline void ShuffleDeck(unsigned int seed = 0) {
-        if (seed == 0) {
-            std::random_device rd;
-            seed = rd() ^ static_cast<unsigned int>(time(nullptr));
-        }
-        std::mt19937 gen(seed);
-        std::shuffle(deck.begin(), deck.end(), gen);
-    }
     inline bool RoundContinues() const {
         return current_player != CABO_caller && !deck.empty();
     }
@@ -878,7 +870,7 @@ private:
                 deck.push_back({ value, false });
             }
         }
-        ShuffleDeck(1);
+        std::shuffle(deck.begin(), deck.end(), gen);
         Discard(DrawFromDeck());
         for (auto& player : players) {
             for (int i = 0; i < 4; ++i) {
@@ -887,9 +879,6 @@ private:
         }
         InitializeAIMemory();
     }
-
-
-
     void EndRound() {
 		int bomb_player_index = Bomb();
         if (bomb_player_index != -1) {
