@@ -64,6 +64,7 @@ public:
                     if (logfile.is_open()) logfile << message;
                     print_buffer.push_back(message);
                 }
+                if (logfile.is_open() && !write_buffer.empty()) logfile.flush();
                 write_buffer.clear();
                 if (!DEBUG) break;
                 if (print_buffer.size() > PRINT_BUFFER_SIZE) print_buffer.erase(print_buffer.begin(), print_buffer.end() - PRINT_BUFFER_SIZE);
