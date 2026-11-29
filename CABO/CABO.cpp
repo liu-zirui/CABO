@@ -95,9 +95,6 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
         EndPaint(hwnd, &ps);
         return 0;
     }
-    case WM_LBUTTONDOWN:
-        InvalidateRect(hwnd, nullptr, TRUE);
-        return 0;
     case WM_DESTROY:
         PostQuitMessage(0);
         return 0;
@@ -116,7 +113,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, PSTR lpCmdLine, int nCmdShow)
     HWND hwnd = CreateWindowExW(0, L"CABO", Text(IDS_APP_TITLE).c_str(), dwStyle, CW_USEDEFAULT, CW_USEDEFAULT,
         CW_USEDEFAULT, CW_USEDEFAULT, nullptr, nullptr, hInstance, nullptr);
     UpdateLanguage(hwnd);
-    ShowWindow(hwnd, SW_SHOWMAXIMIZED);
+    ShowWindow(hwnd, nCmdShow);
     UpdateWindow(hwnd);
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
