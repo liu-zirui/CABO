@@ -17,8 +17,6 @@ std::wstring Text(UINT id) {
     return std::wstring(reinterpret_cast<const wchar_t*>(p + 1), *p);
 }
 
-constexpr int GAME_WIDTH = 960;
-constexpr int GAME_HEIGHT = 480;
 bool flipped = false;
 bool resizing = false;
 
@@ -85,12 +83,12 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
         for (int i = 0; i < 19; ++i) {
             int col = i % 5;
             int row = i / 5;
-            float x = 490.0f + col * 94;
-            float y = 10.0f + row * 115;
+            float x = 0.51f + col * 0.098f;
+            float y = 0.02f + row * 0.24f;
             images.Draw(
                 IDR_CABO_IMAGE_BASE + i,
-                { x / GAME_WIDTH, y / GAME_HEIGHT },
-                { (x + 90.0f) / GAME_WIDTH, (y + 110.0f) / GAME_HEIGHT }
+                { x, y },
+                { x + 0.094f, y + 0.229f }
             );
         }
         images.EndDraw();
