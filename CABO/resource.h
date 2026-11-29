@@ -4,10 +4,8 @@
 #define IDR_CABO_MENU 101
 #define IDM_CHINESE 102
 #define IDM_ENGLISH 103
-#define IDM_SMALL 104
-#define IDM_LARGE 105
-#define IDM_FLIP 106
-#define IDM_HELP 107
+#define IDM_FLIP 104
+#define IDM_HELP 105
 
 #define IDR_CABO_IMAGE_BASE 200
 #define IDR_CABO_IMAGE_COUNT 20
