@@ -50,64 +50,67 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
-    <Image Include="CABO_assets\CABO_cover.png">
+    <Image Include="CABO_assets\CABO_0.bmp">
       <Filter>资源文件</Filter>
     </Image>
-    <Image Include="CABO_assets\CABO_0.png">
+    <Image Include="CABO_assets\CABO_1.bmp">
       <Filter>资源文件</Filter>
     </Image>
-    <Image Include="CABO_assets\CABO_1.png">
+    <Image Include="CABO_assets\CABO_2.bmp">
       <Filter>资源文件</Filter>
     </Image>
-    <Image Include="CABO_assets\CABO_2.png">
+    <Image Include="CABO_assets\CABO_3.bmp">
       <Filter>资源文件</Filter>
     </Image>
-    <Image Include="CABO_assets\CABO_3.png">
+    <Image Include="CABO_assets\CABO_4.bmp">
       <Filter>资源文件</Filter>
     </Image>
-    <Image Include="CABO_assets\CABO_4.png">
+    <Image Include="CABO_assets\CABO_5.bmp">
       <Filter>资源文件</Filter>
     </Image>
-    <Image Include="CABO_assets\CABO_5.png">
+    <Image Include="CABO_assets\CABO_6.bmp">
       <Filter>资源文件</Filter>
     </Image>
-    <Image Include="CABO_assets\CABO_6.png">
+    <Image Include="CABO_assets\CABO_7.bmp">
       <Filter>资源文件</Filter>
     </Image>
-    <Image Include="CABO_assets\CABO_7.png">
+    <Image Include="CABO_assets\CABO_8.bmp">
       <Filter>资源文件</Filter>
     </Image>
-    <Image Include="CABO_assets\CABO_8.png">
+    <Image Include="CABO_assets\CABO_9.bmp">
       <Filter>资源文件</Filter>
     </Image>
-    <Image Include="CABO_assets\CABO_9.png">
+    <Image Include="CABO_assets\CABO_10.bmp">
       <Filter>资源文件</Filter>
     </Image>
-    <Image Include="CABO_assets\CABO_10.png">
+    <Image Include="CABO_assets\CABO_11.bmp">
       <Filter>资源文件</Filter>
     </Image>
-    <Image Include="CABO_assets\CABO_11.png">
+    <Image Include="CABO_assets\CABO_12.bmp">
       <Filter>资源文件</Filter>
     </Image>
-    <Image Include="CABO_assets\CABO_12.png">
+    <Image Include="CABO_assets\CABO_13.bmp">
       <Filter>资源文件</Filter>
     </Image>
-    <Image Include="CABO_assets\CABO_13.png">
+    <Image Include="CABO_assets\CABO_back.bmp">
       <Filter>资源文件</Filter>
     </Image>
-    <Image Include="CABO_assets\CABO_back.png">
+    <Image Include="CABO_assets\CABO_cover.bmp">
       <Filter>资源文件</Filter>
     </Image>
-    <Image Include="CABO_assets\CABO_hint_CN_abilities.png">
+    <Image Include="CABO_assets\CABO_hint_CN_abilities.bmp">
       <Filter>资源文件</Filter>
     </Image>
-    <Image Include="CABO_assets\CABO_hint_CN_rules.png">
+    <Image Include="CABO_assets\CABO_hint_CN_rules.bmp">
       <Filter>资源文件</Filter>
     </Image>
-    <Image Include="CABO_assets\CABO_hint_EN_abilities.png">
+    <Image Include="CABO_assets\CABO_hint_EN_abilities.bmp">
       <Filter>资源文件</Filter>
     </Image>
-    <Image Include="CABO_assets\CABO_hint_EN_rules.png">
+    <Image Include="CABO_assets\CABO_hint_EN_rules.bmp">
+      <Filter>资源文件</Filter>
+    </Image>
+    <Image Include="CABO_assets\CABO_icon.ico">
       <Filter>资源文件</Filter>
     </Image>
   </ItemGroup>
