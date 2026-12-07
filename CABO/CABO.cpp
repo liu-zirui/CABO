@@ -2,6 +2,7 @@
 #include <windowsx.h>
 #include <shellapi.h>
 #include <commctrl.h>
+#include <cwctype>
 
 #pragma comment(lib, "Shell32.lib")
 #pragma comment(lib, "Comctl32.lib")
@@ -30,7 +31,8 @@ HWND hAction[3], hScroll[4];
 HFONT uiFont = nullptr, detailFont = nullptr;
 int fontSize = 0, detailSize = 0;
 bool hint[3] = { true, true, true };
-bool caretHidden[3]{};
+int editOffset[3]{};
+int editDrag = -1, editAnchor = 0;
 int scrollDrag[4] = { -1, -1, -1, -1 };
 int scrollHold[4]{};
 constexpr UINT_PTR TIMER_FLIP_SCROLL = 0xCAB0;
@@ -250,7 +252,13 @@ void Layout(HWND hwnd) {
         r.bottom = r.top + h;
         r.left += 3;
         r.right -= 3;
-        Place(edits[i], r, main);
+        if (flipped && main) {
+            // Keep the real EDIT focused and functional, but outside the visible client area.
+            MoveWindow(edits[i], -width - (r.right - r.left) - 16, r.top,
+                r.right - r.left, r.bottom - r.top, FALSE);
+            ShowWindow(edits[i], SW_SHOW);
+        }
+        else Place(edits[i], r, main);
     }
     Place(hHost, Rect(0.52f, 0.40f, 0.46f, 0.14f), main);
     Place(hGuest, Rect(0.52f, 0.58f, 0.46f, 0.14f), main);
@@ -514,6 +522,172 @@ void Frame(HDC hdc, RECT r, COLORREF color, int thickness = 1) {
     DeleteObject(brush);
 }
 
+struct EditVisual {
+    std::wstring text;
+    std::vector<int> positions;
+    RECT clip{};
+    int x = 0, y = 0, height = 0, first = 0, last = 0, caret = 0;
+    bool focused = false;
+};
+
+HWND EditControl(int i) {
+    HWND edits[] = { hUsername, hRoomCode, hIP };
+    return edits[i];
+}
+
+void InvalidateEdit(int i) {
+    RECT r = ScreenRect(EditRect(i));
+    InvalidateRect(GetParent(EditControl(i)), &r, FALSE);
+}
+
+EditVisual MeasureEdit(HDC hdc, int i) {
+    HWND edit = EditControl(i);
+    EditVisual v;
+    v.text = GetText(edit);
+    int n = static_cast<int>(v.text.size());
+    v.positions.resize(n + 1);
+    for (int j = 1; j <= n; ++j) {
+        SIZE size{};
+        GetTextExtentPoint32W(hdc, v.text.c_str(), j, &size);
+        v.positions[j] = size.cx;
+    }
+    DWORD first = 0, last = 0;
+    SendMessageW(edit, EM_GETSEL, reinterpret_cast<WPARAM>(&first), reinterpret_cast<LPARAM>(&last));
+    v.first = std::min(n, static_cast<int>(first));
+    v.last = std::min(n, static_cast<int>(last));
+    v.caret = v.last;
+    v.focused = GetFocus() == edit;
+    if (v.focused && v.first != v.last) {
+        POINT point{};
+        LRESULT start = SendMessageW(edit, EM_POSFROMCHAR, v.first, 0);
+        if (start != -1 && GetCaretPos(&point) && point.x == GET_X_LPARAM(start)) v.caret = v.first;
+    }
+    v.clip = EditRect(i);
+    InflateRect(&v.clip, -6, -3);
+    int available = std::max(1, static_cast<int>(v.clip.right - v.clip.left) - 2);
+    int total = v.positions.back();
+    if (total <= available) {
+        editOffset[i] = 0;
+        v.x = v.clip.left + (available - total) / 2;
+    }
+    else {
+        int offset = std::clamp(editOffset[i], 0, total - available);
+        if (v.focused) offset = std::clamp(offset, std::max(0, v.positions[v.caret] - available),
+            std::min(v.positions[v.caret], total - available));
+        editOffset[i] = offset;
+        v.x = v.clip.left - offset;
+    }
+    TEXTMETRICW metrics{};
+    GetTextMetricsW(hdc, &metrics);
+    v.height = std::max(1L, metrics.tmHeight);
+    v.y = (v.clip.top + v.clip.bottom - v.height) / 2;
+    return v;
+}
+
+void DrawEdit(HDC hdc, int i) {
+    EditVisual v = MeasureEdit(hdc, i);
+    if (v.clip.right <= v.clip.left || v.clip.bottom <= v.clip.top) return;
+    int saved = SaveDC(hdc);
+    if (!saved) return;
+    IntersectClipRect(hdc, v.clip.left, v.clip.top, v.clip.right, v.clip.bottom);
+    SetTextAlign(hdc, TA_LEFT | TA_TOP | TA_NOUPDATECP);
+    SetBkMode(hdc, TRANSPARENT);
+    SetTextColor(hdc, hint[i] ? RGB(150, 150, 150) : RGB(0, 0, 0));
+    UINT n = static_cast<UINT>(v.text.size());
+    if (n) ExtTextOutW(hdc, v.x, v.y, ETO_CLIPPED, &v.clip, v.text.c_str(), n, nullptr);
+    if (v.focused && v.first != v.last) {
+        RECT selection{ v.x + v.positions[v.first], v.y, v.x + v.positions[v.last], v.y + v.height };
+        if (IntersectRect(&selection, &selection, &v.clip)) {
+            SetBkColor(hdc, GetSysColor(COLOR_HIGHLIGHT));
+            SetTextColor(hdc, GetSysColor(COLOR_HIGHLIGHTTEXT));
+            ExtTextOutW(hdc, v.x, v.y, ETO_CLIPPED | ETO_OPAQUE, &selection, v.text.c_str(), n, nullptr);
+        }
+    }
+    else if (v.focused && !hint[i] && v.clip.right - v.clip.left >= 2) {
+        int x = std::clamp(v.x + v.positions[v.caret], static_cast<int>(v.clip.left), static_cast<int>(v.clip.right) - 2);
+        RECT caret{ x, v.y, x + 2, v.y + v.height };
+        FillRect(hdc, &caret, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+    }
+    RestoreDC(hdc, saved);
+}
+
+int HitEdit(POINT point) {
+    if (!flipped || page != Page::MainMenu) return -1;
+    for (int i = 0; i < 3; ++i) {
+        RECT r = ScreenRect(EditRect(i));
+        if (PtInRect(&r, point)) return i;
+    }
+    return -1;
+}
+
+void SelectEdit(HWND hwnd, int i, POINT point, bool start, bool shift, bool word) {
+    HWND edit = EditControl(i);
+    if (start) SetFocus(edit);
+    HDC hdc = GetDC(hwnd);
+    if (!hdc) return;
+    HGDIOBJ old = SelectObject(hdc, uiFont);
+    EditVisual v = MeasureEdit(hdc, i);
+    if (old && old != HGDI_ERROR) SelectObject(hdc, old);
+    ReleaseDC(hwnd, hdc);
+    int x = width - 1 - point.x - v.x;
+    int index = 0, n = static_cast<int>(v.text.size());
+    while (index < n && x >= v.positions[index] + (v.positions[index + 1] - v.positions[index]) / 2) ++index;
+    if (start) {
+        editDrag = i;
+        editAnchor = shift ? (v.caret == v.first ? v.last : v.first) : index;
+        SetCapture(hwnd);
+    }
+    if (word && n) {
+        int first = std::min(index, n - 1), last = first + 1;
+        bool space = std::iswspace(v.text[first]) != 0;
+        while (first > 0 && (std::iswspace(v.text[first - 1]) != 0) == space) --first;
+        while (last < n && (std::iswspace(v.text[last]) != 0) == space) ++last;
+        editAnchor = first;
+        index = last;
+    }
+    SendMessageW(edit, EM_SETSEL, editAnchor, index);
+    InvalidateEdit(i);
+}
+
+// Render owner-drawn buttons into a DIB, then reverse the pixels exactly.
+void DrawButton(const DRAWITEMSTRUCT& item) {
+    int w = item.rcItem.right - item.rcItem.left, h = item.rcItem.bottom - item.rcItem.top;
+    if (w <= 0 || h <= 0) return;
+    HDC memory = CreateCompatibleDC(item.hDC);
+    BITMAPINFO info{};
+    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth = w;
+    info.bmiHeader.biHeight = -h;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+    void* pixels = nullptr;
+    HBITMAP bitmap = memory ? CreateDIBSection(item.hDC, &info, DIB_RGB_COLORS, &pixels, nullptr, 0) : nullptr;
+    HGDIOBJ old = bitmap ? SelectObject(memory, bitmap) : nullptr;
+    if (old && old != HGDI_ERROR) {
+        RECT r{ 0, 0, w, h };
+        bool pushed = (item.itemState & ODS_SELECTED) != 0;
+        bool disabled = (item.itemState & ODS_DISABLED) != 0;
+        FillRect(memory, &r, GetSysColorBrush(COLOR_BTNFACE));
+        DrawFrameControl(memory, &r, DFC_BUTTON, DFCS_BUTTONPUSH | (pushed ? DFCS_PUSHED : 0) | (disabled ? DFCS_INACTIVE : 0));
+        HGDIOBJ font = SelectObject(memory, uiFont);
+        InflateRect(&r, -3, -3);
+        if (pushed) OffsetRect(&r, 1, 1);
+        Label(memory, GetText(item.hwndItem), r, DT_CENTER, GetSysColor(disabled ? COLOR_GRAYTEXT : COLOR_BTNTEXT));
+        if ((item.itemState & ODS_FOCUS) && !(item.itemState & ODS_NOFOCUSRECT)) DrawFocusRect(memory, &r);
+        if (font && font != HGDI_ERROR) SelectObject(memory, font);
+        if (flipped) {
+            GdiFlush();
+            auto* first = static_cast<DWORD*>(pixels);
+            std::reverse(first, first + static_cast<size_t>(w) * h);
+        }
+        BitBlt(item.hDC, item.rcItem.left, item.rcItem.top, w, h, memory, 0, 0, SRCCOPY);
+        SelectObject(memory, old);
+    }
+    if (bitmap) DeleteObject(bitmap);
+    if (memory) DeleteDC(memory);
+}
+
 void Paint(HWND hwnd, HDC hdc) {
     std::vector<RevealedCard> buffer = view.reveal_buffer;
     if (view.draw_pending && view.current == view.viewer) buffer = { { view.viewer, -1, view.drawn_value } };
@@ -545,6 +719,7 @@ void Paint(HWND hwnd, HDC hdc) {
             r = EditRect(i);
             FillRect(hdc, &r, static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));
             Frame(hdc, EditRect(i), GRAY, 2);
+            if (flipped) DrawEdit(hdc, i);
         }
         WrappedLabel(hdc, status, Rect(0.52f, 0.91f, 0.46f, 0.085f));
         break;
@@ -686,15 +861,6 @@ void ClickCard(HWND hwnd, POINT point) {
     }
 }
 
-void SyncCaret(HWND hwnd, int i) {
-    if (i < 0 || GetFocus() != hwnd) return;
-    if (flipped && !caretHidden[i]) caretHidden[i] = HideCaret(hwnd) != FALSE;
-    else if (!flipped && caretHidden[i]) {
-        ShowCaret(hwnd);
-        caretHidden[i] = false;
-    }
-}
-
 struct ScrollGeometry {
     int arrow = 0, left = 0, right = 0, maximum = 0;
 };
@@ -728,12 +894,8 @@ LRESULT CALLBACK ControlProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, 
         RemoveWindowSubclass(hwnd, ControlProc, id);
         return DefSubclassProc(hwnd, msg, wParam, lParam);
     }
-    if (edit >= 0 && (msg == WM_KILLFOCUS || msg == WM_SETFONT || msg == WM_SIZE) && caretHidden[edit]) {
-        ShowCaret(hwnd);
-        caretHidden[edit] = false;
-    }
-    if (flipped && msg == WM_ERASEBKGND) return 1;
-    if (flipped && msg == WM_PAINT) {
+    if (flipped && bar >= 0 && msg == WM_ERASEBKGND) return 1;
+    if (flipped && bar >= 0 && msg == WM_PAINT) {
         PAINTSTRUCT ps{};
         HDC hdc = BeginPaint(hwnd, &ps);
         RECT r{};
@@ -743,29 +905,13 @@ LRESULT CALLBACK ControlProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, 
         HBITMAP bitmap = w > 0 && h > 0 ? CreateCompatibleBitmap(hdc, w, h) : nullptr;
         HGDIOBJ old = memory && bitmap ? SelectObject(memory, bitmap) : nullptr;
         if (old && old != HGDI_ERROR) {
-            if (bar >= 0) {
-                ScrollGeometry g = ScrollMetrics(hwnd, bar, r);
-                FillRect(memory, &r, GetSysColorBrush(COLOR_SCROLLBAR));
-                RECT left{ 0, 0, g.arrow, h }, right{ w - g.arrow, 0, w, h };
-                RECT thumb{ g.left, 0, g.right, h };
-                DrawFrameControl(memory, &left, DFC_SCROLL, DFCS_SCROLLLEFT | (scroll[bar] == 0 ? DFCS_INACTIVE : 0) | (scrollHold[bar] == -1 ? DFCS_PUSHED : 0));
-                DrawFrameControl(memory, &right, DFC_SCROLL, DFCS_SCROLLRIGHT | (scroll[bar] == g.maximum ? DFCS_INACTIVE : 0) | (scrollHold[bar] == 1 ? DFCS_PUSHED : 0));
-                if (g.right > g.left) DrawFrameControl(memory, &thumb, DFC_BUTTON, DFCS_BUTTONPUSH);
-            }
-            else {
-                FillRect(memory, &r, GetSysColorBrush(edit >= 0 ? COLOR_WINDOW : COLOR_BTNFACE));
-                DefSubclassProc(hwnd, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(memory), PRF_CLIENT | PRF_ERASEBKGND);
-                if (edit >= 0 && GetFocus() == hwnd) {
-                    SyncCaret(hwnd, edit);
-                    DWORD first = 0, last = 0;
-                    SendMessageW(hwnd, EM_GETSEL, reinterpret_cast<WPARAM>(&first), reinterpret_cast<LPARAM>(&last));
-                    POINT point{};
-                    if (first == last && GetCaretPos(&point)) {
-                        RECT caret{ point.x, point.y, point.x + 2, point.y + fontSize };
-                        FillRect(memory, &caret, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
-                    }
-                }
-            }
+            ScrollGeometry g = ScrollMetrics(hwnd, bar, r);
+            FillRect(memory, &r, GetSysColorBrush(COLOR_SCROLLBAR));
+            RECT left{ 0, 0, g.arrow, h }, right{ w - g.arrow, 0, w, h };
+            RECT thumb{ g.left, 0, g.right, h };
+            DrawFrameControl(memory, &left, DFC_SCROLL, DFCS_SCROLLLEFT | (scroll[bar] == 0 ? DFCS_INACTIVE : 0) | (scrollHold[bar] == -1 ? DFCS_PUSHED : 0));
+            DrawFrameControl(memory, &right, DFC_SCROLL, DFCS_SCROLLRIGHT | (scroll[bar] == g.maximum ? DFCS_INACTIVE : 0) | (scrollHold[bar] == 1 ? DFCS_PUSHED : 0));
+            if (g.right > g.left) DrawFrameControl(memory, &thumb, DFC_BUTTON, DFCS_BUTTONPUSH);
             Image::Present(hdc, memory, w, h, true);
             SelectObject(memory, old);
         }
@@ -796,7 +942,7 @@ LRESULT CALLBACK ControlProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, 
         SetTimer(hwnd, TIMER_FLIP_SCROLL, 60, nullptr);
         return 0;
     }
-    if (flipped && msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST && msg != WM_MOUSEWHEEL && msg != WM_MOUSEHWHEEL) {
+    if (flipped && bar >= 0 && msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST && msg != WM_MOUSEWHEEL && msg != WM_MOUSEHWHEEL) {
         RECT r{};
         GetClientRect(hwnd, &r);
         int x = r.right - 1 - GET_X_LPARAM(lParam);
@@ -841,7 +987,6 @@ LRESULT CALLBACK ControlProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, 
         if (msg == WM_CANCELMODE && GetCapture() == hwnd) ReleaseCapture();
     }
     LRESULT result = DefSubclassProc(hwnd, msg, wParam, lParam);
-    if (edit >= 0 && (msg == WM_SETFOCUS || msg == WM_SETFONT || msg == WM_SIZE)) SyncCaret(hwnd, edit);
     if (flipped && IsWindow(hwnd)) {
         switch (msg) {
         case WM_SETTEXT:
@@ -879,7 +1024,8 @@ LRESULT CALLBACK ControlProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, 
         case SBM_SETRANGE:
         case WM_SIZE:
         {
-            InvalidateRect(hwnd, nullptr, FALSE);
+            if (edit >= 0) InvalidateEdit(edit);
+            else if (bar >= 0) InvalidateRect(hwnd, nullptr, FALSE);
             break;
         }
         }
@@ -933,7 +1079,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 SetWindowTextW(edits[i], hints[i]);
                 InvalidateRect(edits[i], nullptr, TRUE);
             }
-            if (flipped && (HIWORD(wParam) == EN_CHANGE || HIWORD(wParam) == EN_UPDATE)) InvalidateRect(edits[i], nullptr, FALSE);
+            if (flipped) InvalidateEdit(i);
             return 0;
         }
         switch (id) {
@@ -948,8 +1094,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         {
             if (GetCapture()) ReleaseCapture();
             flipped = !flipped;
-            HWND edits[] = { hUsername, hRoomCode, hIP };
-            for (int i = 0; i < 3; ++i) SyncCaret(edits[i], i);
+            HWND buttons[] = { hHost, hGuest, hAddAI, hStart, hMainMenu, hAction[0], hAction[1], hAction[2] };
+            for (HWND button : buttons) SendMessageW(button, BM_SETSTYLE, flipped ? BS_OWNERDRAW : BS_PUSHBUTTON, TRUE);
             Layout(hwnd);
             RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
             return 0;
@@ -985,6 +1131,15 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             MainMenu(hwnd, true);
             return 0;
         }
+        }
+        break;
+    }
+    case WM_DRAWITEM:
+    {
+        auto* item = reinterpret_cast<DRAWITEMSTRUCT*>(lParam);
+        if (item && item->CtlType == ODT_BUTTON) {
+            DrawButton(*item);
+            return TRUE;
         }
         break;
     }
@@ -1055,9 +1210,64 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         return 0;
     }
     case WM_LBUTTONDOWN:
+    case WM_LBUTTONDBLCLK:
     {
-        ClickCard(hwnd, { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) });
+        POINT point{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+        int i = HitEdit(point);
+        if (i >= 0) {
+            SelectEdit(hwnd, i, point, true, (wParam & MK_SHIFT) != 0, msg == WM_LBUTTONDBLCLK);
+            return 0;
+        }
+        if (msg == WM_LBUTTONDOWN) ClickCard(hwnd, point);
         return 0;
+    }
+    case WM_MOUSEMOVE:
+    {
+        if (editDrag >= 0 && GetCapture() == hwnd && (wParam & MK_LBUTTON))
+            SelectEdit(hwnd, editDrag, { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) }, false, false, false);
+        return 0;
+    }
+    case WM_LBUTTONUP:
+    {
+        if (editDrag >= 0) {
+            editDrag = -1;
+            if (GetCapture() == hwnd) ReleaseCapture();
+        }
+        return 0;
+    }
+    case WM_CAPTURECHANGED:
+    case WM_CANCELMODE:
+    {
+        editDrag = -1;
+        if (msg == WM_CANCELMODE && GetCapture() == hwnd) ReleaseCapture();
+        break;
+    }
+    case WM_CONTEXTMENU:
+    {
+        if (flipped && page == Page::MainMenu && reinterpret_cast<HWND>(wParam) == hwnd && lParam != -1) {
+            POINT point{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+            ScreenToClient(hwnd, &point);
+            int i = HitEdit(point);
+            if (i >= 0) {
+                SetFocus(EditControl(i));
+                SendMessageW(EditControl(i), WM_CONTEXTMENU, reinterpret_cast<WPARAM>(EditControl(i)), lParam);
+                return 0;
+            }
+        }
+        break;
+    }
+    case WM_SETCURSOR:
+    {
+        if (LOWORD(lParam) == HTCLIENT && reinterpret_cast<HWND>(wParam) == hwnd && flipped && page == Page::MainMenu) {
+            POINT point{};
+            GetCursorPos(&point);
+            ScreenToClient(hwnd, &point);
+            if (HitEdit(point) >= 0) {
+                SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32513)));
+                return TRUE;
+            }
+        }
+        break;
     }
     case WM_HSCROLL:
     {
@@ -1242,6 +1452,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, PSTR, int nCmdShow) {
     if (argv) LocalFree(argv);
     WNDCLASSW wc{};
     wc.lpfnWndProc = dedicated ? DedicatedWndProc : WndProc;
+    if (!dedicated) wc.style = CS_DBLCLKS;
     wc.hInstance = hInstance;
     wc.hIcon = LoadIconW(hInstance, MAKEINTRESOURCEW(IDI_CABO_ICON));
     wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
