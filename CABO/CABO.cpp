@@ -1,8 +1,10 @@
 #include "Server.h"
 #include <windowsx.h>
 #include <shellapi.h>
+#include <commctrl.h>
 
 #pragma comment(lib, "Shell32.lib")
+#pragma comment(lib, "Comctl32.lib")
 #include "resource.h"
 #include "Image.h"
 
@@ -28,6 +30,10 @@ HWND hAction[3], hScroll[4];
 HFONT uiFont = nullptr, detailFont = nullptr;
 int fontSize = 0, detailSize = 0;
 bool hint[3] = { true, true, true };
+bool caretHidden[3]{};
+int scrollDrag[4] = { -1, -1, -1, -1 };
+int scrollHold[4]{};
+constexpr UINT_PTR TIMER_FLIP_SCROLL = 0xCAB0;
 const wchar_t* const hints[3] = { L"name", L"code", L"localhost" };
 bool dedicatedReady = false, backgroundHost = false;
 constexpr UINT_PTR TIMER_CONNECT = 10;
@@ -206,6 +212,7 @@ void UpdateScroll(int p) {
     info.nPos = scroll[p];
     SetScrollInfo(hScroll[p], SB_CTL, &info, TRUE);
     ShowWindow(hScroll[p], page == Page::Gameplay && columns > 3 ? SW_SHOW : SW_HIDE);
+    if (flipped) InvalidateRect(hScroll[p], nullptr, FALSE);
 }
 
 void Layout(HWND hwnd) {
@@ -485,14 +492,12 @@ void DrawCard(int value, RECT r) { DrawImage(value >= 0 && value <= 13 ? IDR_CAB
 constexpr COLORREF WHITE = RGB(255, 255, 255), GRAY = RGB(170, 185, 200), CYAN = RGB(75, 220, 230), YELLOW = RGB(255, 210, 70);
 
 void Label(HDC hdc, const std::wstring& text, RECT r, UINT align = DT_CENTER, COLORREF color = WHITE) {
-    r = ScreenRect(r);
     SetBkMode(hdc, TRANSPARENT);
     SetTextColor(hdc, color);
     DrawTextW(hdc, text.c_str(), -1, &r, align | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 }
 
 void WrappedLabel(HDC hdc, const std::wstring& text, RECT r, COLORREF color = GRAY) {
-    r = ScreenRect(r);
     SetBkMode(hdc, TRANSPARENT);
     SetTextColor(hdc, color);
     HGDIOBJ old = SelectObject(hdc, detailFont);
@@ -501,7 +506,6 @@ void WrappedLabel(HDC hdc, const std::wstring& text, RECT r, COLORREF color = GR
 }
 
 void Frame(HDC hdc, RECT r, COLORREF color, int thickness = 1) {
-    r = ScreenRect(r);
     HBRUSH brush = CreateSolidBrush(color);
     for (int i = 0; i < thickness; ++i) {
         FrameRect(hdc, &r, brush);
@@ -513,7 +517,8 @@ void Frame(HDC hdc, RECT r, COLORREF color, int thickness = 1) {
 void Paint(HWND hwnd, HDC hdc) {
     std::vector<RevealedCard> buffer = view.reveal_buffer;
     if (view.draw_pending && view.current == view.viewer) buffer = { { view.viewer, -1, view.drawn_value } };
-    images.BeginDraw(hwnd, hdc, flipped);
+    hdc = images.BeginDraw(hwnd, hdc, flipped);
+    if (!hdc) return;
     if (page == Page::MainMenu) DrawImage(IDR_CABO_COVER, Rect(0, 0, 0.5f, 1));
     if (page == Page::Gameplay) {
         if (view.deck_count) DrawCard(-1, DeckRect());
@@ -528,7 +533,6 @@ void Paint(HWND hwnd, HDC hdc) {
             }
         }
     }
-    images.EndDraw();
     HGDIOBJ oldFont = uiFont ? SelectObject(hdc, uiFont) : nullptr;
     switch (page) {
     case Page::MainMenu:
@@ -538,7 +542,7 @@ void Paint(HWND hwnd, HDC hdc) {
             RECT r = Rect(0.52f, 0.04f + (i == 2 ? 4 : i) * 0.18f, 0.19f, 0.14f);
             Frame(hdc, r, GRAY, 2);
             Label(hdc, Text(ids[i]), r);
-            r = ScreenRect(EditRect(i));
+            r = EditRect(i);
             FillRect(hdc, &r, static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));
             Frame(hdc, EditRect(i), GRAY, 2);
         }
@@ -626,6 +630,7 @@ void Paint(HWND hwnd, HDC hdc) {
     }
     }
     if (oldFont && oldFont != HGDI_ERROR) SelectObject(hdc, oldFont);
+    images.EndDraw();
 }
 
 void ClickCard(HWND hwnd, POINT point) {
@@ -681,13 +686,217 @@ void ClickCard(HWND hwnd, POINT point) {
     }
 }
 
+void SyncCaret(HWND hwnd, int i) {
+    if (i < 0 || GetFocus() != hwnd) return;
+    if (flipped && !caretHidden[i]) caretHidden[i] = HideCaret(hwnd) != FALSE;
+    else if (!flipped && caretHidden[i]) {
+        ShowCaret(hwnd);
+        caretHidden[i] = false;
+    }
+}
+
+struct ScrollGeometry {
+    int arrow = 0, left = 0, right = 0, maximum = 0;
+};
+
+ScrollGeometry ScrollMetrics(HWND hwnd, int p, RECT r) {
+    int w = r.right - r.left, h = r.bottom - r.top;
+    int columns = p < static_cast<int>(view.players.size()) ? (static_cast<int>(view.players[p].hand.size()) + 1) / 2 : 0;
+    ScrollGeometry g;
+    g.maximum = std::max(0, columns - 3);
+    g.arrow = std::min(w / 2, std::max(1, GetSystemMetrics(SM_CXHSCROLL)));
+    int track = std::max(0, w - 2 * g.arrow);
+    int thumb = g.maximum ? std::clamp(MulDiv(track, 3, columns), std::min(track, std::max(1, h / 2)), track) : track;
+    g.left = g.arrow + (g.maximum ? MulDiv(track - thumb, scroll[p], g.maximum) : 0);
+    g.right = g.left + thumb;
+    SCROLLBARINFO info{};
+    info.cbSize = sizeof(info);
+    if (GetScrollBarInfo(hwnd, OBJID_CLIENT, &info) && info.dxyLineButton > 0 &&
+        info.xyThumbTop >= info.dxyLineButton && info.xyThumbBottom >= info.xyThumbTop &&
+        info.xyThumbBottom <= w - info.dxyLineButton) {
+        g.arrow = info.dxyLineButton;
+        g.left = info.xyThumbTop;
+        g.right = info.xyThumbBottom;
+    }
+    return g;
+}
+
+LRESULT CALLBACK ControlProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR) {
+    int edit = id >= CTRL_USERNAME && id <= CTRL_IP ? static_cast<int>(id - CTRL_USERNAME) : -1;
+    int bar = id >= CTRL_SCROLL && id < CTRL_SCROLL + 4 ? static_cast<int>(id - CTRL_SCROLL) : -1;
+    if (msg == WM_NCDESTROY) {
+        RemoveWindowSubclass(hwnd, ControlProc, id);
+        return DefSubclassProc(hwnd, msg, wParam, lParam);
+    }
+    if (edit >= 0 && (msg == WM_KILLFOCUS || msg == WM_SETFONT || msg == WM_SIZE) && caretHidden[edit]) {
+        ShowCaret(hwnd);
+        caretHidden[edit] = false;
+    }
+    if (flipped && msg == WM_ERASEBKGND) return 1;
+    if (flipped && msg == WM_PAINT) {
+        PAINTSTRUCT ps{};
+        HDC hdc = BeginPaint(hwnd, &ps);
+        RECT r{};
+        GetClientRect(hwnd, &r);
+        int w = r.right, h = r.bottom;
+        HDC memory = CreateCompatibleDC(hdc);
+        HBITMAP bitmap = w > 0 && h > 0 ? CreateCompatibleBitmap(hdc, w, h) : nullptr;
+        HGDIOBJ old = memory && bitmap ? SelectObject(memory, bitmap) : nullptr;
+        if (old && old != HGDI_ERROR) {
+            if (bar >= 0) {
+                ScrollGeometry g = ScrollMetrics(hwnd, bar, r);
+                FillRect(memory, &r, GetSysColorBrush(COLOR_SCROLLBAR));
+                RECT left{ 0, 0, g.arrow, h }, right{ w - g.arrow, 0, w, h };
+                RECT thumb{ g.left, 0, g.right, h };
+                DrawFrameControl(memory, &left, DFC_SCROLL, DFCS_SCROLLLEFT | (scroll[bar] == 0 ? DFCS_INACTIVE : 0) | (scrollHold[bar] == -1 ? DFCS_PUSHED : 0));
+                DrawFrameControl(memory, &right, DFC_SCROLL, DFCS_SCROLLRIGHT | (scroll[bar] == g.maximum ? DFCS_INACTIVE : 0) | (scrollHold[bar] == 1 ? DFCS_PUSHED : 0));
+                if (g.right > g.left) DrawFrameControl(memory, &thumb, DFC_BUTTON, DFCS_BUTTONPUSH);
+            }
+            else {
+                FillRect(memory, &r, GetSysColorBrush(edit >= 0 ? COLOR_WINDOW : COLOR_BTNFACE));
+                DefSubclassProc(hwnd, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(memory), PRF_CLIENT | PRF_ERASEBKGND);
+                if (edit >= 0 && GetFocus() == hwnd) {
+                    SyncCaret(hwnd, edit);
+                    DWORD first = 0, last = 0;
+                    SendMessageW(hwnd, EM_GETSEL, reinterpret_cast<WPARAM>(&first), reinterpret_cast<LPARAM>(&last));
+                    POINT point{};
+                    if (first == last && GetCaretPos(&point)) {
+                        RECT caret{ point.x, point.y, point.x + 2, point.y + fontSize };
+                        FillRect(memory, &caret, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+                    }
+                }
+            }
+            Image::Present(hdc, memory, w, h, true);
+            SelectObject(memory, old);
+        }
+        if (bitmap) DeleteObject(bitmap);
+        if (memory) DeleteDC(memory);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    if (bar >= 0 && msg == WM_TIMER && wParam == TIMER_FLIP_SCROLL) {
+        if (!flipped || GetCapture() != hwnd || !scrollHold[bar]) {
+            KillTimer(hwnd, TIMER_FLIP_SCROLL);
+            return 0;
+        }
+        RECT r{};
+        GetClientRect(hwnd, &r);
+        POINT point{};
+        GetCursorPos(&point);
+        ScreenToClient(hwnd, &point);
+        point.x = r.right - 1 - point.x;
+        point.y = r.bottom - 1 - point.y;
+        ScrollGeometry g = ScrollMetrics(hwnd, bar, r);
+        int step = point.x < g.arrow ? -1 : point.x >= r.right - g.arrow ? 1 : point.x < g.left ? -3 : point.x >= g.right ? 3 : 0;
+        if (PtInRect(&r, point) && step == scrollHold[bar]) {
+            scroll[bar] += step;
+            UpdateScroll(bar);
+            InvalidateRect(GetParent(hwnd), nullptr, FALSE);
+        }
+        SetTimer(hwnd, TIMER_FLIP_SCROLL, 60, nullptr);
+        return 0;
+    }
+    if (flipped && msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST && msg != WM_MOUSEWHEEL && msg != WM_MOUSEHWHEEL) {
+        RECT r{};
+        GetClientRect(hwnd, &r);
+        int x = r.right - 1 - GET_X_LPARAM(lParam);
+        int y = r.bottom - 1 - GET_Y_LPARAM(lParam);
+        lParam = MAKELPARAM(x, y);
+        if (bar >= 0) {
+            if (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK || msg == WM_MOUSEMOVE || msg == WM_LBUTTONUP) {
+                if (msg == WM_MOUSEMOVE && scrollDrag[bar] < 0) return 0;
+                ScrollGeometry g = ScrollMetrics(hwnd, bar, r);
+                if (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK) {
+                    SetFocus(hwnd);
+                    scrollHold[bar] = x < g.arrow ? -1 : x >= r.right - g.arrow ? 1 : x < g.left ? -3 : x >= g.right ? 3 : 0;
+                    scrollDrag[bar] = -1;
+                    SetCapture(hwnd);
+                    if (scrollHold[bar]) {
+                        scroll[bar] += scrollHold[bar];
+                        SetTimer(hwnd, TIMER_FLIP_SCROLL, 350, nullptr);
+                    }
+                    else scrollDrag[bar] = x - g.left;
+                }
+                else if (msg == WM_MOUSEMOVE && scrollDrag[bar] >= 0 && GetCapture() == hwnd) {
+                    int travel = r.right - 2 * g.arrow - (g.right - g.left);
+                    if (travel > 0) scroll[bar] = MulDiv(std::clamp(x - scrollDrag[bar] - g.arrow, 0, travel), g.maximum, travel);
+                }
+                else if (msg == WM_LBUTTONUP) {
+                    scrollDrag[bar] = -1;
+                    scrollHold[bar] = 0;
+                    KillTimer(hwnd, TIMER_FLIP_SCROLL);
+                    if (GetCapture() == hwnd) ReleaseCapture();
+                }
+                UpdateScroll(bar);
+                InvalidateRect(GetParent(hwnd), nullptr, FALSE);
+                InvalidateRect(hwnd, nullptr, FALSE);
+                return 0;
+            }
+        }
+    }
+    if (bar >= 0 && (msg == WM_CAPTURECHANGED || msg == WM_CANCELMODE)) {
+        scrollDrag[bar] = -1;
+        scrollHold[bar] = 0;
+        KillTimer(hwnd, TIMER_FLIP_SCROLL);
+        if (msg == WM_CANCELMODE && GetCapture() == hwnd) ReleaseCapture();
+    }
+    LRESULT result = DefSubclassProc(hwnd, msg, wParam, lParam);
+    if (edit >= 0 && (msg == WM_SETFOCUS || msg == WM_SETFONT || msg == WM_SIZE)) SyncCaret(hwnd, edit);
+    if (flipped && IsWindow(hwnd)) {
+        switch (msg) {
+        case WM_SETTEXT:
+        case WM_SETFONT:
+        case WM_ENABLE:
+        case WM_SETFOCUS:
+        case WM_KILLFOCUS:
+        case WM_KEYDOWN:
+        case WM_KEYUP:
+        case WM_CHAR:
+        case WM_SYSKEYDOWN:
+        case WM_SYSKEYUP:
+        case WM_LBUTTONDOWN:
+        case WM_LBUTTONUP:
+        case WM_LBUTTONDBLCLK:
+        case WM_MOUSEMOVE:
+        case WM_MOUSELEAVE:
+        case WM_CAPTURECHANGED:
+        case WM_CANCELMODE:
+        case WM_PASTE:
+        case WM_CUT:
+        case WM_CLEAR:
+        case WM_UNDO:
+        case WM_IME_STARTCOMPOSITION:
+        case WM_IME_COMPOSITION:
+        case WM_IME_ENDCOMPOSITION:
+        case WM_TIMER:
+        case WM_CONTEXTMENU:
+        case EM_SETSEL:
+        case EM_REPLACESEL:
+        case BM_SETSTATE:
+        case BM_CLICK:
+        case SBM_SETSCROLLINFO:
+        case SBM_SETPOS:
+        case SBM_SETRANGE:
+        case WM_SIZE:
+        {
+            InvalidateRect(hwnd, nullptr, FALSE);
+            break;
+        }
+        }
+    }
+    return result;
+}
+
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
     case WM_CREATE:
     {
         auto control = [&](const wchar_t* cls, const wchar_t* text, DWORD style, int id) {
             HWND child = CreateWindowExW(0, cls, text, WS_CHILD | style, 0, 0, 0, 0, hwnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), GetModuleHandleW(nullptr), nullptr);
-            SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(uiFont), TRUE);
+            if (child) {
+                SetWindowSubclass(child, ControlProc, id, 0);
+                SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(uiFont), TRUE);
+            }
             return child;
             };
         DWORD edit = ES_CENTER | ES_AUTOHSCROLL | WS_TABSTOP;
@@ -724,6 +933,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 SetWindowTextW(edits[i], hints[i]);
                 InvalidateRect(edits[i], nullptr, TRUE);
             }
+            if (flipped && (HIWORD(wParam) == EN_CHANGE || HIWORD(wParam) == EN_UPDATE)) InvalidateRect(edits[i], nullptr, FALSE);
             return 0;
         }
         switch (id) {
@@ -736,8 +946,12 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         }
         case IDM_FLIP:
         {
+            if (GetCapture()) ReleaseCapture();
             flipped = !flipped;
+            HWND edits[] = { hUsername, hRoomCode, hIP };
+            for (int i = 0; i < 3; ++i) SyncCaret(edits[i], i);
             Layout(hwnd);
+            RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
             return 0;
         }
         case IDM_HELP:
@@ -1017,6 +1231,8 @@ LRESULT CALLBACK DedicatedWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, PSTR, int nCmdShow) {
     WSADATA wsa{};
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return 0;
+    INITCOMMONCONTROLSEX common{ sizeof(common), ICC_STANDARD_CLASSES };
+    InitCommonControlsEx(&common);
     if (PRIMARYLANGID(GetThreadUILanguage()) == LANG_CHINESE) language = MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_SIMPLIFIED);
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);

@@ -30,26 +30,26 @@ public:
     }
     Image(const Image&) = delete;
     Image& operator=(const Image&) = delete;
-    void BeginDraw(HWND hwnd, HDC hdc, bool flipped) {
+    HDC BeginDraw(HWND hwnd, HDC hdc, bool flipped) {
         EndDraw();
         RECT rect{};
-        if (!hdc || !GetClientRect(hwnd, &rect)) return;
+        if (!hdc || !GetClientRect(hwnd, &rect)) return nullptr;
         width = rect.right - rect.left;
         height = rect.bottom - rect.top;
-        if (width <= 0 || height <= 0) return;
+        if (width <= 0 || height <= 0) return nullptr;
         this->flipped = flipped;
         bufferDC = CreateCompatibleDC(hdc);
         imageDC = CreateCompatibleDC(hdc);
         buffer = CreateCompatibleBitmap(hdc, width, height);
         if (!bufferDC || !imageDC || !buffer) {
             EndDraw();
-            return;
+            return nullptr;
         }
         oldBuffer = SelectObject(bufferDC, buffer);
         if (!oldBuffer || oldBuffer == HGDI_ERROR) {
             oldBuffer = nullptr;
             EndDraw();
-            return;
+            return nullptr;
         }
         targetDC = hdc;
         SetStretchBltMode(bufferDC, HALFTONE);
@@ -59,6 +59,7 @@ public:
             FillRect(bufferDC, &rect, brush);
             DeleteObject(brush);
         }
+        return bufferDC;
     }
     void Draw(int imageID, Point topLeft, Point bottomRight) {
         int index = imageID - imageBase;
@@ -78,18 +79,16 @@ public:
             imageDC, 0, 0, bitmap.bmWidth, bitmap.bmHeight, SRCCOPY);
         SelectObject(imageDC, oldImage);
     }
-    void EndDraw() {
-        if (targetDC) {
-            if (flipped) {
-                int oldMode = SetStretchBltMode(targetDC, COLORONCOLOR);
-                StretchBlt(targetDC, 0, 0, width, height,
-                    bufferDC, width, height, -width, -height, SRCCOPY);
-                if (oldMode) SetStretchBltMode(targetDC, oldMode);
-            }
-            else {
-                BitBlt(targetDC, 0, 0, width, height, bufferDC, 0, 0, SRCCOPY);
-            }
+    static void Present(HDC target, HDC source, int w, int h, bool flipped) {
+        if (flipped) {
+            int oldMode = SetStretchBltMode(target, COLORONCOLOR);
+            StretchBlt(target, 0, 0, w, h, source, w, h, -w, -h, SRCCOPY);
+            if (oldMode) SetStretchBltMode(target, oldMode);
         }
+        else BitBlt(target, 0, 0, w, h, source, 0, 0, SRCCOPY);
+    }
+    void EndDraw() {
+        if (targetDC) Present(targetDC, bufferDC, width, height, flipped);
         if (oldBuffer) SelectObject(bufferDC, oldBuffer);
         if (bufferDC) DeleteDC(bufferDC);
         if (imageDC) DeleteDC(imageDC);

@@ -529,6 +529,7 @@ private:
             player.hand.clear();
             player.memory.card_values.clear();
             player.reveal_buffer.clear();
+            player.last_action = {};
             for (int i = 0; i < 4; ++i) {
                 player.hand.push_back(deck.back());
                 deck.pop_back();
