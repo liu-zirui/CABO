@@ -61,6 +61,7 @@ IDS_HELP L"这是一个支持2-4人的卡牌游戏。\012\012\
 也可以选择喊CABO，结束自己的回合。\012\012\
 玩家可以用抽取的牌交换自己任意数量的手牌，\
 但所有被交换的牌必须具有相同的数字。\
+换牌成功时，新牌放在编号最小的被换牌位置，其余被换牌移除。\
 如果交换失败，所有被交换的牌将放回原位并保持正面朝上，\
 玩家还必须保留抽取的牌。\012\012\
 从弃牌堆获得的牌必须保持正面朝上。\012\012\
@@ -82,6 +83,59 @@ IDS_HELP L"这是一个支持2-4人的卡牌游戏。\012\012\
 如果两名或更多玩家的累计得分并列最低，\
 则比较他们最后一轮的得分。\
 如果最后一轮得分仍然相同，则共同获胜。"
+
+IDS_USERNAME L"用户名"
+IDS_ROOM_CODE L"房间号"
+IDS_IP_ADDRESS L"IP地址"
+IDS_HOST_MODE L"创建房间"
+IDS_GUEST_MODE L"加入房间"
+IDS_ADD_AI L"添加AI玩家"
+IDS_START_GAME L"开始游戏"
+IDS_WAITING L"等待玩家加入..."
+IDS_HOST L"房主"
+IDS_YOU L"你"
+IDS_ROUND L"轮次"
+IDS_SCORE L"得分"
+IDS_LAST_ROUND L"上轮得分"
+IDS_LAST_ACTION L"上次操作"
+IDS_DECK L"牌堆"
+IDS_DISCARD_PILE L"弃牌堆"
+IDS_CARD_BUFFER L"卡牌缓冲区"
+IDS_DRAWN_CARD L"抽取的牌"
+IDS_DRAW_DECK L"从牌堆抽牌"
+IDS_DRAW_DISCARD L"从弃牌堆抽牌"
+IDS_EXCHANGE L"换牌"
+IDS_DISCARD L"弃牌"
+IDS_ABILITY L"使用技能"
+IDS_PEEK L"查看自己的牌"
+IDS_SPY L"查看他人的牌"
+IDS_SWAP L"交换手牌"
+IDS_EVENT_DRAW_DECK L"从牌堆抽牌"
+IDS_EVENT_DRAW_DISCARD L"从弃牌堆抽牌"
+IDS_EVENT_EXCHANGE L"成功换牌"
+IDS_EVENT_EXCHANGE_FAILED L"换牌失败"
+IDS_EVENT_DISCARD L"弃置抽取的牌"
+IDS_EVENT_PEEK L"查看自己的"
+IDS_EVENT_SPY L"查看"
+IDS_EVENT_SWAP L"交换手牌"
+IDS_EVENT_CABO L"喊出CABO"
+IDS_EVENT_TAKEOVER L"AI接管"
+IDS_WINNERS L"获胜者"
+IDS_MAIN_MENU L"返回主菜单"
+IDS_CONNECTING L"正在连接..."
+IDS_CONNECTION_FAILED L"连接失败"
+IDS_CONNECTION_LOST L"连接已断开"
+IDS_SERVER_FAILED L"服务器启动失败"
+IDS_CONTINUE L"继续"
+IDS_ROOM_REJECTED L"无法加入房间"
+IDS_PORT_UNAVAILABLE L"房间号不可用，请更换房间号。"
+IDS_PORT L"端口"
+IDS_PLAYERS L"玩家"
+IDS_LOBBY_STATUS L"等待玩家加入"
+IDS_PLAYING_STATUS L"游戏进行中"
+IDS_FINISHED_STATUS L"游戏已结束"
+IDS_INVALID_FIELDS L"用户名或房间号无效。"
+IDS_CONNECTION_TIMEOUT L"连接超时，请重试。"
 END
 
 STRINGTABLE
@@ -97,6 +151,7 @@ On each turn, a player may draw a card from the draw pile \
 or discard pile, or call CABO instead.\012\012\
 Players may exchange any number of their cards for the drawn card, \
 but all exchanged cards must have the same value. \
+On success, the drawn card replaces the lowest-numbered selected card, and the other selected cards are removed. \
 If the exchange fails, all selected cards are returned to their \
 original positions face up, and the drawn card must be kept.\012\012\
 Cards taken from the discard pile must remain face up.\012\012\
@@ -124,4 +179,57 @@ The player with the lowest cumulative score wins. \
 If two or more players are tied for the lowest total score, \
 the player with the lowest score in the final round wins. \
 If they are still tied, they share the victory."
+
+IDS_USERNAME L"Username"
+IDS_ROOM_CODE L"Room Code"
+IDS_IP_ADDRESS L"IP Address"
+IDS_HOST_MODE L"Host Mode"
+IDS_GUEST_MODE L"Guest Mode"
+IDS_ADD_AI L"Add AI Player"
+IDS_START_GAME L"Start Game"
+IDS_WAITING L"Waiting for player..."
+IDS_HOST L"Host"
+IDS_YOU L"You"
+IDS_ROUND L"Round"
+IDS_SCORE L"Score"
+IDS_LAST_ROUND L"Last Round"
+IDS_LAST_ACTION L"Last Action"
+IDS_DECK L"Deck"
+IDS_DISCARD_PILE L"Discard Pile"
+IDS_CARD_BUFFER L"Card Buffer"
+IDS_DRAWN_CARD L"Drawn Card"
+IDS_DRAW_DECK L"Draw from Deck"
+IDS_DRAW_DISCARD L"Draw from Discard"
+IDS_EXCHANGE L"Exchange"
+IDS_DISCARD L"Discard"
+IDS_ABILITY L"Use Ability"
+IDS_PEEK L"Peek"
+IDS_SPY L"Spy"
+IDS_SWAP L"Swap"
+IDS_EVENT_DRAW_DECK L"Drew from Deck"
+IDS_EVENT_DRAW_DISCARD L"Drew from Discard"
+IDS_EVENT_EXCHANGE L"Exchanged"
+IDS_EVENT_EXCHANGE_FAILED L"Failed to exchange"
+IDS_EVENT_DISCARD L"Discarded drawn card"
+IDS_EVENT_PEEK L"Peeked at own"
+IDS_EVENT_SPY L"Spied on"
+IDS_EVENT_SWAP L"Used Swap"
+IDS_EVENT_CABO L"Called CABO"
+IDS_EVENT_TAKEOVER L"AI Takeover"
+IDS_WINNERS L"Winners"
+IDS_MAIN_MENU L"Main Menu"
+IDS_CONNECTING L"Connecting..."
+IDS_CONNECTION_FAILED L"Connection Failed"
+IDS_CONNECTION_LOST L"Connection Lost"
+IDS_SERVER_FAILED L"Server Failed to Start"
+IDS_CONTINUE L"Continue"
+IDS_ROOM_REJECTED L"Unable to Join Room"
+IDS_PORT_UNAVAILABLE L"Room code unavailable. Please use a different room code."
+IDS_PORT L"Port"
+IDS_PLAYERS L"Players"
+IDS_LOBBY_STATUS L"Waiting for players"
+IDS_PLAYING_STATUS L"Playing"
+IDS_FINISHED_STATUS L"Game finished"
+IDS_INVALID_FIELDS L"Invalid username or room code."
+IDS_CONNECTION_TIMEOUT L"Connection timed out. Please try again."
 END

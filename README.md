@@ -1,2 +1,2 @@
 # CABO
-Version 0.3
+Version 1.0

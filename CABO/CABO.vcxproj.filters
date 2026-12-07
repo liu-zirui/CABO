@@ -18,8 +18,8 @@
     <ClCompile Include="CABO.cpp">
       <Filter>源文件</Filter>
     </ClCompile>
-    <ClCompile Include="GameDebug.cpp">
-      <Filter>源文件</Filter>
+    <ClCompile Include="Server.h">
+      <Filter>头文件</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
