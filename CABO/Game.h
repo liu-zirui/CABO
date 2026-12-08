@@ -17,8 +17,8 @@ struct AIMemory {
     std::map<int, std::map<int, int>> card_values;
 };
 
-enum class Phase { Lobby, Playing, Results, RoundResults };
-enum class ActionType { None, DrawDeck, DrawDiscard, Exchange, Discard, Peek, Spy, Swap, CallCABO, Continue, NextRound };
+enum class Phase { Lobby, Playing, Results, RoundResults, RoundPreparation };
+enum class ActionType { None, DrawDeck, DrawDiscard, Exchange, Discard, Peek, Spy, Swap, CallCABO, Continue, NextRound, Ready };
 enum class EventType { None, DrawDeck, DrawDiscard, Exchange, ExchangeFailed, Discard, Peek, Spy, Swap, CallCABO, Takeover };
 
 struct Action {
@@ -119,7 +119,7 @@ public:
         player.is_AI = true;
         player.username = UniqueName("AI player " + player.username);
         player.reveal_buffer.clear();
-        if (phase == Phase::RoundResults) player.ready_next_round = true;
+        if (phase == Phase::RoundResults || phase == Phase::RoundPreparation) player.ready_next_round = true;
         AdvanceRoundIfReady();
         ++revision;
     }
@@ -155,7 +155,6 @@ public:
 
     bool NewGame() {
         if (phase != Phase::Lobby || players.size() < 2) return false;
-        phase = Phase::Playing;
         InitializeRound();
         ++revision;
         return true;
@@ -164,6 +163,14 @@ public:
     bool ProcessAction(int index, const Action& action) {
         if (index < 0 || index >= GetPlayerCount()) return false;
         Player& player = players[index];
+        if (phase == Phase::RoundPreparation) {
+            if (action.type != ActionType::Ready || action.own != round_number || action.target != -1 || action.other != -1 || !action.indices.empty() || player.is_AI || player.ready_next_round) return false;
+            player.ready_next_round = true;
+            player.reveal_buffer.clear();
+            AdvanceRoundIfReady();
+            ++revision;
+            return true;
+        }
         if (phase == Phase::RoundResults) {
             if (action.type != ActionType::NextRound || action.own != round_number || action.target != -1 || action.other != -1 || !action.indices.empty() || player.is_AI || player.ready_next_round) return false;
             player.ready_next_round = true;
@@ -460,8 +467,18 @@ private:
     }
 
     void AdvanceRoundIfReady() {
-        if (phase != Phase::RoundResults) return;
-        if (std::all_of(players.begin(), players.end(), [](const Player& player) { return player.is_AI || player.ready_next_round; })) InitializeRound();
+        if (phase != Phase::RoundResults && phase != Phase::RoundPreparation) return;
+        if (!std::all_of(players.begin(), players.end(), [](const Player& player) { return player.is_AI || player.ready_next_round; })) return;
+        if (phase == Phase::RoundResults) InitializeRound();
+        else {
+            for (auto& player : players) {
+                player.reveal_buffer.clear();
+                player.ready_next_round = false;
+            }
+            phase = Phase::Playing;
+            turn_number = 1;
+            LogTurnStart();
+        }
     }
 
     std::string UniqueName(const std::string& name) const {
@@ -546,9 +563,9 @@ private:
     }
 
     void InitializeRound() {
-        phase = Phase::Playing;
+        phase = Phase::RoundPreparation;
         ++round_number;
-        turn_number = 1;
+        turn_number = 0;
         current_player = 0;
         for (int i = 1; i < GetPlayerCount(); ++i) if (players[i].score > players[current_player].score) current_player = i;
         CABO_caller = -1;
@@ -567,7 +584,7 @@ private:
             player.memory.card_values.clear();
             player.reveal_buffer.clear();
             player.last_action = {};
-            player.ready_next_round = false;
+            player.ready_next_round = player.is_AI;
             for (int i = 0; i < 4; ++i) {
                 player.hand.push_back(deck.back());
                 deck.pop_back();
@@ -577,7 +594,7 @@ private:
                 }
             }
         }
-        LogTurnStart();
+        AdvanceRoundIfReady();
     }
 
     void FinishTurn() {

@@ -110,9 +110,9 @@ inline bool ParseView(std::istringstream& in, GameView& v) {
     int phase = 0, count = 0;
     if (!(in >> phase >> v.revision >> v.viewer >> v.owner >> v.current >> v.cabo >> v.round >> v.deck_count >> v.discard_count >> v.discard_top
         >> v.draw_pending >> v.from_deck >> v.reveal_pending >> v.drawn_value >> v.viewer_ready >> count)) return false;
-    if (phase < 0 || phase > static_cast<int>(Phase::RoundResults) || count < 1 || count > 4 || v.viewer < 0 || v.viewer >= count || v.owner < 0 || v.owner >= count) return false;
+    if (phase < 0 || phase > static_cast<int>(Phase::RoundPreparation) || count < 1 || count > 4 || v.viewer < 0 || v.viewer >= count || v.owner < 0 || v.owner >= count) return false;
     v.phase = static_cast<Phase>(phase);
-    if (v.phase == Phase::Playing && (v.current < 0 || v.current >= count)) return false;
+    if ((v.phase == Phase::Playing || v.phase == Phase::RoundPreparation) && (v.current < 0 || v.current >= count)) return false;
     if (v.cabo < -1 || v.cabo >= count) return false;
     if (v.draw_pending && v.reveal_pending) return false;
     if (v.deck_count < 0 || v.deck_count > 52 || v.discard_count < 0 || v.discard_count > 52 || v.discard_top < -1 || v.discard_top > 13 || v.drawn_value < -1 || v.drawn_value > 13) return false;
@@ -301,16 +301,17 @@ struct ServerState {
         Action a;
         int version = -1, action = 0, n = 0;
         bool valid = static_cast<bool>(in >> version >> action >> a.own >> a.target >> a.other >> n);
-        if (valid && n >= 0 && n <= 52 && action > 0 && action <= static_cast<int>(ActionType::NextRound)) {
+        if (valid && n >= 0 && n <= 52 && action > 0 && action <= static_cast<int>(ActionType::Ready)) {
             a.type = static_cast<ActionType>(action);
             a.indices.resize(n);
             for (int& i : a.indices) if (!(in >> i)) valid = false;
             valid = valid && (in >> std::ws).eof();
         }
         else valid = false;
-        bool next_round = valid && a.type == ActionType::NextRound && version >= 0 && version <= game.GetRevision()
-            && game.GetPhase() == Phase::RoundResults && a.own == game.GetRoundNumber();
-        if (valid && (version == game.GetRevision() || next_round) && game.ProcessAction(c.player, a)) {
+        bool round_confirmation = valid && version >= 0 && version <= game.GetRevision() && a.own == game.GetRoundNumber()
+            && ((a.type == ActionType::NextRound && game.GetPhase() == Phase::RoundResults)
+                || (a.type == ActionType::Ready && game.GetPhase() == Phase::RoundPreparation));
+        if (valid && (version == game.GetRevision() || round_confirmation) && game.ProcessAction(c.player, a)) {
             Broadcast();
             ScheduleAI();
         }

@@ -149,7 +149,7 @@ void Place(HWND hwnd, RECT r, bool show) {
     ShowWindow(hwnd, show ? SW_SHOW : SW_HIDE);
 }
 
-bool MyTurn() { return page == Page::Gameplay && view.current == view.viewer && !pending; }
+bool MyTurn() { return page == Page::Gameplay && view.phase == Phase::Playing && view.current == view.viewer && !pending; }
 
 Action BuildAction(int button) {
     Action a;
@@ -252,6 +252,7 @@ void Layout(HWND hwnd) {
     bool lobby = page == Page::Lobby;
     bool gameplay = page == Page::Gameplay;
     bool roundResults = page == Page::RoundResults;
+    bool preparing = gameplay && view.phase == Phase::RoundPreparation;
     bool owner = view.viewer == view.owner && view.viewer >= 0;
     HWND edits[] = { hUsername, hRoomCode, hIP };
     for (int i = 0; i < 3; ++i) {
@@ -285,11 +286,12 @@ void Layout(HWND hwnd) {
         EnableWindow(hLobbyPlayer[i], show && connected);
     }
     Place(hMainMenu, Rect(0.05f, 0.82f, 0.42f, 0.12f), page == Page::Results);
-    Place(hNextRound, Rect(0.05f, 0.82f, 0.42f, 0.12f), roundResults);
-    SetWindowTextW(hNextRound, Text(view.viewer_ready ? IDS_WAITING_NEXT_ROUND : IDS_NEXT_ROUND).c_str());
-    EnableWindow(hNextRound, roundResults && !view.viewer_ready && !pending && view.viewer >= 0 && view.viewer < static_cast<int>(view.players.size()) && !view.players[view.viewer].is_AI);
+    SendMessageW(hNextRound, WM_SETFONT, reinterpret_cast<WPARAM>(preparing ? detailFont : uiFont), TRUE);
+    Place(hNextRound, preparing ? Rect(0.265f, 0.69f, 0.22f, 0.09f) : Rect(0.05f, 0.82f, 0.42f, 0.12f), roundResults || preparing);
+    SetWindowTextW(hNextRound, Text(view.viewer_ready || pending ? IDS_WAITING_NEXT_ROUND : preparing ? IDS_READY : IDS_NEXT_ROUND).c_str());
+    EnableWindow(hNextRound, (roundResults || preparing) && connected && !view.viewer_ready && !pending && view.viewer >= 0 && view.viewer < static_cast<int>(view.players.size()) && !view.players[view.viewer].is_AI);
     for (int i = 0; i < 3; ++i) {
-        bool show = gameplay && !(view.reveal_pending && view.current == view.viewer && i != 0);
+        bool show = gameplay && !preparing && !(view.reveal_pending && view.current == view.viewer && i != 0);
         Place(hAction[i], Rect(0.265f, 0.58f + i * 0.11f, 0.22f, 0.09f), show);
     }
     for (int i = 0; i < 4; ++i) {
@@ -476,17 +478,14 @@ void ReceiveClient(HWND hwnd) {
                 }
                 KillTimer(hwnd, TIMER_CONNECT);
                 view = std::move(next);
-                page = view.phase == Phase::Lobby ? Page::Lobby : view.phase == Phase::Playing ? Page::Gameplay : view.phase == Phase::RoundResults ? Page::RoundResults : Page::Results;
+                page = view.phase == Phase::Lobby ? Page::Lobby : (view.phase == Phase::Playing || view.phase == Phase::RoundPreparation) ? Page::Gameplay : view.phase == Phase::RoundResults ? Page::RoundResults : Page::Results;
                 status.clear();
                 Layout(hwnd);
             }
             else if (type == "ACK") {
                 pending = false;
                 UpdateActions();
-                if (page == Page::RoundResults) {
-                    SetWindowTextW(hNextRound, Text(view.viewer_ready ? IDS_WAITING_NEXT_ROUND : IDS_NEXT_ROUND).c_str());
-                    EnableWindow(hNextRound, !view.viewer_ready);
-                }
+                if (page == Page::RoundResults || view.phase == Phase::RoundPreparation) Layout(hwnd);
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
             else if (type == "REMOVED") {
@@ -521,9 +520,10 @@ void SendAction(HWND hwnd, int button) {
 }
 
 void SendNextRound(HWND hwnd) {
-    if (page != Page::RoundResults || pending || view.viewer_ready || view.viewer < 0 || view.viewer >= static_cast<int>(view.players.size()) || view.players[view.viewer].is_AI) return;
+    bool preparing = page == Page::Gameplay && view.phase == Phase::RoundPreparation;
+    if ((!preparing && page != Page::RoundResults) || !connected || pending || view.viewer_ready || view.viewer < 0 || view.viewer >= static_cast<int>(view.players.size()) || view.players[view.viewer].is_AI) return;
     Action action;
-    action.type = ActionType::NextRound;
+    action.type = preparing ? ActionType::Ready : ActionType::NextRound;
     action.own = view.round;
     pending = true;
     SetWindowTextW(hNextRound, Text(IDS_WAITING_NEXT_ROUND).c_str());
@@ -711,7 +711,7 @@ void DrawButton(const DRAWITEMSTRUCT& item) {
         bool disabled = (item.itemState & ODS_DISABLED) != 0;
         FillRect(memory, &r, GetSysColorBrush(COLOR_BTNFACE));
         DrawFrameControl(memory, &r, DFC_BUTTON, DFCS_BUTTONPUSH | (pushed ? DFCS_PUSHED : 0) | (disabled ? DFCS_INACTIVE : 0));
-        HGDIOBJ font = SelectObject(memory, item.CtlID >= CTRL_LOBBY_PLAYER && item.CtlID < CTRL_LOBBY_PLAYER + 4 ? detailFont : uiFont);
+        HGDIOBJ font = SelectObject(memory, (item.CtlID >= CTRL_LOBBY_PLAYER && item.CtlID < CTRL_LOBBY_PLAYER + 4) || (item.CtlID == CTRL_NEXT_ROUND && view.phase == Phase::RoundPreparation) ? detailFont : uiFont);
         InflateRect(&r, -3, -3);
         if (pushed) OffsetRect(&r, 1, 1);
         Label(memory, GetText(item.hwndItem), r, DT_CENTER, GetSysColor(disabled ? COLOR_GRAYTEXT : COLOR_BTNTEXT));
@@ -730,7 +730,9 @@ void DrawButton(const DRAWITEMSTRUCT& item) {
 }
 
 void Paint(HWND hwnd, HDC hdc) {
+    bool preparing = view.phase == Phase::RoundPreparation;
     std::vector<RevealedCard> buffer = view.reveal_buffer;
+    if (preparing && (pending || view.viewer_ready)) buffer.clear();
     if (view.draw_pending && view.current == view.viewer) buffer = { { view.viewer, -1, view.drawn_value } };
     hdc = images.BeginDraw(hwnd, hdc, flipped);
     if (!hdc) return;
@@ -796,14 +798,14 @@ void Paint(HWND hwnd, HDC hdc) {
         Label(hdc, Text(IDS_CARD_BUFFER), Rect(0, 0.50f, 0.25f, 0.07f));
         for (int i = 0; i < static_cast<int>(buffer.size()); ++i) {
             auto c = buffer[i];
-            std::wstring name = c.index == -1 ? Text(IDS_DRAWN_CARD) : Wide(view.players[c.player].username) + L" #" + std::to_wstring(c.index + 1);
+            std::wstring name = c.index == -1 ? Text(IDS_DRAWN_CARD) : preparing ? L"#" + std::to_wstring(c.index + 1) : Wide(view.players[c.player].username) + L" #" + std::to_wstring(c.index + 1);
             RECT r = BufferRect(i, static_cast<int>(buffer.size()));
             r.top = r.bottom;
             r.bottom = static_cast<LONG>(height * 0.98f);
             Label(hdc, name, r, DT_CENTER, GRAY);
         }
         for (int p = 0; p < 4; ++p) {
-            bool current = p == view.current;
+            bool current = !preparing && p == view.current;
             Frame(hdc, PlayerRect(p), current ? CYAN : GRAY, current ? 4 : 1);
             if (p >= static_cast<int>(view.players.size())) continue;
             const auto& player = view.players[p];
@@ -1448,7 +1450,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     }
     case WM_DESTROY:
     {
-        backgroundHost = hosting && (page == Page::Gameplay || page == Page::RoundResults || page == Page::Results || serverPhase.load() == Phase::Playing || serverPhase.load() == Phase::RoundResults);
+        backgroundHost = hosting && (page == Page::Gameplay || page == Page::RoundResults || page == Page::Results || serverPhase.load() == Phase::Playing || serverPhase.load() == Phase::RoundResults || serverPhase.load() == Phase::RoundPreparation);
         CloseClient(hwnd);
         if (!backgroundHost) StopHosting(hwnd);
         if (uiFont) DeleteObject(uiFont);
