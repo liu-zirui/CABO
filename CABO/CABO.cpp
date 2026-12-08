@@ -161,18 +161,18 @@ Action BuildAction(int button) {
         if (button == 2 && view.cabo == -1) a.type = ActionType::CallCABO;
     }
     else {
-        if (button == 0 && !selected.empty()) {
+        if (button == 0 && !selected.empty() && target == -1) {
             a.type = ActionType::Exchange;
             a.indices = selected;
         }
         if (button == 1) a.type = ActionType::Discard;
         if (button == 2 && view.from_deck) {
             int value = view.drawn_value;
-            if ((value == 7 || value == 8) && selected.size() == 1) {
+            if ((value == 7 || value == 8) && selected.size() == 1 && target == -1) {
                 a.type = ActionType::Peek;
                 a.own = selected[0];
             }
-            if ((value == 9 || value == 10) && target != -1) {
+            if ((value == 9 || value == 10) && selected.empty() && target != -1) {
                 a.type = ActionType::Spy;
                 a.target = target;
                 a.other = other;
