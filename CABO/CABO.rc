@@ -57,23 +57,26 @@ IDS_APP_TITLE L"CABO"
 IDS_HELP L"这是一个支持2-4人的卡牌游戏。\012\012\
 每轮开始时，每位玩家获得4张牌，并可以查看其中2张。\012\012\
 玩家需要通过换牌，尽可能降低自己手牌的数字总和。\012\012\
-每回合，玩家可以从牌堆或弃牌堆抽取一张牌，\
-也可以选择喊CABO，结束自己的回合。\012\012\
-玩家可以用抽取的牌交换自己任意数量的手牌，\
+每个回合可以选择以下3个行动的一个：\012\
+从牌堆顶抽取：秘密的查看此牌，然后使用卡牌特殊能力、弃掉此牌或交换自己1张或者多张牌。\012\
+从弃牌库顶抽取：然后交换自己1张或者多张牌；本程序也允许弃掉此牌。\012\
+呼唤 CABO：然后其他全部玩家再进行一个回合。\012\012\
+玩家可以用抽取的牌交换自己1张或者多张牌，\
 但所有被交换的牌必须具有相同的数字。\
 换牌成功时，新牌放在编号最小的被换牌位置，其余被换牌移除。\
 如果交换失败，所有被交换的牌将放回原位并保持正面朝上，\
 玩家还必须保留抽取的牌。\012\012\
-从弃牌堆获得的牌必须保持正面朝上。\012\012\
-从牌堆抽取的特殊牌可以弃置并发动以下技能：\012\
-7、8：查看自己的一张手牌。\012\
-9、10：查看其他玩家的一张手牌。\012\
-11、12：与其他玩家交换一张手牌。\012\012\
-当一名玩家喊出CABO后，其他玩家各有最后一个回合，\
+从弃牌库获得的牌必须保持正面朝上。\012\012\
+从牌堆顶抽取的特殊牌可以弃掉并使用以下卡牌特殊能力：\012\
+7、8：偷看：查看你的1张正面朝下牌。\012\
+9、10：间谍：查看其他玩家的1张正面朝下牌。\012\
+11、12：交换：将你的1张牌与另一位玩家交换。\012\
+本程序也允许使用偷看和间谍查看正面朝上的牌。\012\012\
+当一名玩家呼唤 CABO 后，其他全部玩家再进行一个回合，\
 随后进行计分。如果牌堆耗尽，本轮也将结束并计分。\012\012\
-没有喊CABO的玩家，得分为自己手牌数字的总和。\012\012\
-对于喊CABO的玩家，如果其手牌总和是所有玩家中最低的\
-（允许并列），则得0分；否则，得分为手牌总和加10分。\012\012\
+没有呼唤 CABO 的玩家，得分为自己牌的数值总和。\012\012\
+对于呼唤 CABO 的玩家，如果其牌的数值总和是所有玩家中\
+最低或最低平局，则得0分；否则，得分为牌的数值总和加10分。\012\012\
 每轮结算时，如果一名玩家恰好持有两张12和两张13，\
 且没有其他手牌，则该玩家得0分，其他所有玩家各得50分。\012\012\
 如果一名玩家的累计得分恰好达到100分，\
@@ -99,26 +102,26 @@ IDS_SCORE L"得分"
 IDS_LAST_ROUND L"上轮得分"
 IDS_LAST_ACTION L"上次操作"
 IDS_DECK L"牌堆"
-IDS_DISCARD_PILE L"弃牌堆"
+IDS_DISCARD_PILE L"弃牌库"
 IDS_CARD_BUFFER L"卡牌缓冲区"
 IDS_DRAWN_CARD L"抽取的牌"
-IDS_DRAW_DECK L"从牌堆抽牌"
-IDS_DRAW_DISCARD L"从弃牌堆抽牌"
+IDS_DRAW_DECK L"从牌堆顶抽取"
+IDS_DRAW_DISCARD L"从弃牌库顶抽取"
 IDS_EXCHANGE L"换牌"
-IDS_DISCARD L"弃牌"
-IDS_ABILITY L"使用技能"
-IDS_PEEK L"查看自己的牌"
-IDS_SPY L"查看他人的牌"
-IDS_SWAP L"交换手牌"
-IDS_EVENT_DRAW_DECK L"从牌堆抽牌"
-IDS_EVENT_DRAW_DISCARD L"从弃牌堆抽牌"
+IDS_DISCARD L"弃掉此牌"
+IDS_ABILITY L"使用卡牌特殊能力"
+IDS_PEEK L"偷看"
+IDS_SPY L"间谍"
+IDS_SWAP L"交换"
+IDS_EVENT_DRAW_DECK L"从牌堆顶抽取"
+IDS_EVENT_DRAW_DISCARD L"从弃牌库顶抽取"
 IDS_EVENT_EXCHANGE L"成功换牌"
 IDS_EVENT_EXCHANGE_FAILED L"换牌失败"
-IDS_EVENT_DISCARD L"弃置抽取的牌"
-IDS_EVENT_PEEK L"查看自己的"
-IDS_EVENT_SPY L"查看"
-IDS_EVENT_SWAP L"交换手牌"
-IDS_EVENT_CABO L"喊出CABO"
+IDS_EVENT_DISCARD L"弃掉抽取的牌"
+IDS_EVENT_PEEK L"偷看了自己的"
+IDS_EVENT_SPY L"查看了"
+IDS_EVENT_SWAP L"交换"
+IDS_EVENT_CABO L"呼唤 CABO"
 IDS_EVENT_TAKEOVER L"AI接管"
 IDS_WINNERS L"获胜者"
 IDS_MAIN_MENU L"返回主菜单"
@@ -136,6 +139,11 @@ IDS_PLAYING_STATUS L"游戏进行中"
 IDS_FINISHED_STATUS L"游戏已结束"
 IDS_INVALID_FIELDS L"用户名或房间号无效。"
 IDS_CONNECTION_TIMEOUT L"连接超时，请重试。"
+IDS_NEXT_ROUND L"下一轮"
+IDS_WAITING_NEXT_ROUND L"等待其他玩家..."
+IDS_ROUND_RESULTS L"本轮结算"
+IDS_ROUND_SCORE L"本轮得分"
+IDS_CALL_CABO L"呼唤 CABO"
 END
 
 STRINGTABLE
@@ -147,32 +155,33 @@ At the beginning of each round, every player receives 4 cards \
 and may look at 2 of them.\012\012\
 Players try to minimize the total value of their cards \
 by exchanging cards.\012\012\
-On each turn, a player may draw a card from the draw pile \
-or discard pile, or call CABO instead.\012\012\
-Players may exchange any number of their cards for the drawn card, \
+Each turn do 1 of the following 3 actions:\012\
+Draw from the deck: Secretly look at the card, and then use the card's ability, discard the card, or exchange the card for one or more of your cards.\012\
+Draw from the discard pile: Exchange the card for one or more of your cards; this implementation also allows you to discard the card.\012\
+Call CABO: Each other player gets one more turn.\012\012\
+Exchange the drawn card for one or more of your cards, \
 but all exchanged cards must have the same value. \
 On success, the drawn card replaces the lowest-numbered selected card, and the other selected cards are removed. \
 If the exchange fails, all selected cards are returned to their \
 original positions face up, and the drawn card must be kept.\012\012\
 Cards taken from the discard pile must remain face up.\012\012\
-Special cards drawn from the draw pile may be discarded \
-to activate the following abilities:\012\
-7, 8: Peek at one of your own cards.\012\
-9, 10: Spy on one card belonging to another player.\012\
-11, 12: Swap one card with another player.\012\012\
-When a player calls CABO, each other player takes one final turn \
-before scoring. If the draw pile is depleted, \
+Special cards drawn from the deck may be discarded \
+to use the following abilities:\012\
+7, 8: PEEK - Secretly view one of your own facedown cards.\012\
+9, 10: SPY - Secretly view a facedown card from any other player.\012\
+11, 12: SWAP - Exchange one of your cards for a card from another player.\012\
+This implementation also allows PEEK and SPY on face-up cards.\012\012\
+When a player calls CABO, each other player gets one more turn \
+before scoring. If the deck is depleted, \
 the round also ends and scores are calculated.\012\012\
-Players who did not call CABO score the sum of their cards.\012\012\
-If the player who called CABO has the lowest card total \
-(including ties), they score 0 points. \
-Otherwise, they score their card total plus 10 points.\012\012\
+If you did not call CABO: sum of your cards.\012\012\
+If you called CABO and your sum is the lowest or tied for the \
+lowest among all players: 0 points. \
+If another player has a lower sum than yours: your sum + 10 points.\012\012\
 At the end of a round, if a player has exactly two 12s \
 and two 13s, with no other cards, that player scores 0 points \
 and every other player scores 50 points.\012\012\
-If a player's cumulative score reaches exactly 100 points, \
-it is automatically reset to 50 points. \
-This may happen only once per player per game.\012\012\
+Once per player per game: Reset to 50 points if your total score = 100.\012\012\
 The game ends when at least one player's cumulative score \
 exceeds 100 points.\012\012\
 The player with the lowest cumulative score wins. \
@@ -198,16 +207,16 @@ IDS_DECK L"Deck"
 IDS_DISCARD_PILE L"Discard Pile"
 IDS_CARD_BUFFER L"Card Buffer"
 IDS_DRAWN_CARD L"Drawn Card"
-IDS_DRAW_DECK L"Draw from Deck"
-IDS_DRAW_DISCARD L"Draw from Discard"
+IDS_DRAW_DECK L"Draw from the Deck"
+IDS_DRAW_DISCARD L"Draw from the Discard Pile"
 IDS_EXCHANGE L"Exchange"
-IDS_DISCARD L"Discard"
-IDS_ABILITY L"Use Ability"
+IDS_DISCARD L"Discard the Card"
+IDS_ABILITY L"Use the Card's Ability"
 IDS_PEEK L"Peek"
 IDS_SPY L"Spy"
 IDS_SWAP L"Swap"
-IDS_EVENT_DRAW_DECK L"Drew from Deck"
-IDS_EVENT_DRAW_DISCARD L"Drew from Discard"
+IDS_EVENT_DRAW_DECK L"Drew from the Deck"
+IDS_EVENT_DRAW_DISCARD L"Drew from the Discard Pile"
 IDS_EVENT_EXCHANGE L"Exchanged"
 IDS_EVENT_EXCHANGE_FAILED L"Failed to exchange"
 IDS_EVENT_DISCARD L"Discarded drawn card"
@@ -232,4 +241,9 @@ IDS_PLAYING_STATUS L"Playing"
 IDS_FINISHED_STATUS L"Game finished"
 IDS_INVALID_FIELDS L"Invalid username or room code."
 IDS_CONNECTION_TIMEOUT L"Connection timed out. Please try again."
+IDS_NEXT_ROUND L"Next Round"
+IDS_WAITING_NEXT_ROUND L"Waiting for other players..."
+IDS_ROUND_RESULTS L"Round Results"
+IDS_ROUND_SCORE L"Round Score"
+IDS_CALL_CABO L"Call CABO"
 END

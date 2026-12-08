@@ -90,7 +90,7 @@ inline std::string SerializeAction(int revision, const Action& a) {
 inline std::string SerializeView(const GameView& v) {
     std::ostringstream out;
     out << "VIEW " << static_cast<int>(v.phase) << ' ' << v.revision << ' ' << v.viewer << ' ' << v.owner << ' ' << v.current << ' ' << v.cabo << ' ' << v.round << ' '
-        << v.deck_count << ' ' << v.discard_count << ' ' << v.discard_top << ' ' << v.draw_pending << ' ' << v.from_deck << ' ' << v.reveal_pending << ' ' << v.drawn_value << ' ' << v.players.size();
+        << v.deck_count << ' ' << v.discard_count << ' ' << v.discard_top << ' ' << v.draw_pending << ' ' << v.from_deck << ' ' << v.reveal_pending << ' ' << v.drawn_value << ' ' << v.viewer_ready << ' ' << v.players.size();
     for (const auto& p : v.players) {
         out << ' ' << std::quoted(p.username) << ' ' << p.score << ' ' << p.last_turn_score << ' ' << p.is_AI << ' '
             << static_cast<int>(p.last_action.type) << ' ' << p.last_action.count << ' ' << p.last_action.target << ' '
@@ -109,8 +109,8 @@ inline std::string SerializeView(const GameView& v) {
 inline bool ParseView(std::istringstream& in, GameView& v) {
     int phase = 0, count = 0;
     if (!(in >> phase >> v.revision >> v.viewer >> v.owner >> v.current >> v.cabo >> v.round >> v.deck_count >> v.discard_count >> v.discard_top
-        >> v.draw_pending >> v.from_deck >> v.reveal_pending >> v.drawn_value >> count)) return false;
-    if (phase < 0 || phase > 2 || count < 1 || count > 4 || v.viewer < 0 || v.viewer >= count || v.owner < 0 || v.owner >= count) return false;
+        >> v.draw_pending >> v.from_deck >> v.reveal_pending >> v.drawn_value >> v.viewer_ready >> count)) return false;
+    if (phase < 0 || phase > static_cast<int>(Phase::RoundResults) || count < 1 || count > 4 || v.viewer < 0 || v.viewer >= count || v.owner < 0 || v.owner >= count) return false;
     v.phase = static_cast<Phase>(phase);
     if (v.phase == Phase::Playing && (v.current < 0 || v.current >= count)) return false;
     if (v.cabo < -1 || v.cabo >= count) return false;
@@ -273,14 +273,16 @@ struct ServerState {
         Action a;
         int version = -1, action = 0, n = 0;
         bool valid = static_cast<bool>(in >> version >> action >> a.own >> a.target >> a.other >> n);
-        if (valid && n >= 0 && n <= 52 && action > 0 && action <= static_cast<int>(ActionType::Continue)) {
+        if (valid && n >= 0 && n <= 52 && action > 0 && action <= static_cast<int>(ActionType::NextRound)) {
             a.type = static_cast<ActionType>(action);
             a.indices.resize(n);
             for (int& i : a.indices) if (!(in >> i)) valid = false;
             valid = valid && (in >> std::ws).eof();
         }
         else valid = false;
-        if (valid && version == game.GetRevision() && game.ProcessAction(c.player, a)) {
+        bool next_round = valid && a.type == ActionType::NextRound && version >= 0 && version <= game.GetRevision()
+            && game.GetPhase() == Phase::RoundResults && a.own == game.GetRoundNumber();
+        if (valid && (version == game.GetRevision() || next_round) && game.ProcessAction(c.player, a)) {
             Broadcast();
             ScheduleAI();
         }

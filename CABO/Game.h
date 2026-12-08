@@ -17,8 +17,8 @@ struct AIMemory {
     std::map<int, std::map<int, int>> card_values;
 };
 
-enum class Phase { Lobby, Playing, Results };
-enum class ActionType { None, DrawDeck, DrawDiscard, Exchange, Discard, Peek, Spy, Swap, CallCABO, Continue };
+enum class Phase { Lobby, Playing, Results, RoundResults };
+enum class ActionType { None, DrawDeck, DrawDiscard, Exchange, Discard, Peek, Spy, Swap, CallCABO, Continue, NextRound };
 enum class EventType { None, DrawDeck, DrawDiscard, Exchange, ExchangeFailed, Discard, Peek, Spy, Swap, CallCABO, Takeover };
 
 struct Action {
@@ -52,6 +52,7 @@ struct Player {
     int last_turn_score = 0;
     bool has_used_score_reduction = false;
     bool is_AI = false;
+    bool ready_next_round = false;
     AIMemory memory;
     std::vector<RevealedCard> reveal_buffer;
     GameEvent last_action;
@@ -81,6 +82,7 @@ struct GameView {
     bool from_deck = false;
     bool reveal_pending = false;
     int drawn_value = -1;
+    bool viewer_ready = false;
     std::vector<PlayerView> players;
     std::vector<RevealedCard> reveal_buffer;
     std::vector<int> winners;
@@ -117,6 +119,8 @@ public:
         player.is_AI = true;
         player.username = UniqueName("AI player " + player.username);
         player.reveal_buffer.clear();
+        if (phase == Phase::RoundResults) player.ready_next_round = true;
+        AdvanceRoundIfReady();
         ++revision;
     }
 
@@ -143,7 +147,7 @@ public:
         discard_pile.clear();
         phase = Phase::Lobby;
         owner_index = current_player = CABO_caller = -1;
-        round_number = 0;
+        round_number = turn_number = 0;
         draw_pending = from_deck = reveal_pending = false;
         drawn_card = {};
         ++revision;
@@ -158,8 +162,16 @@ public:
     }
 
     bool ProcessAction(int index, const Action& action) {
-        if (phase != Phase::Playing || index < 0 || index >= GetPlayerCount() || index != current_player) return false;
+        if (index < 0 || index >= GetPlayerCount()) return false;
         Player& player = players[index];
+        if (phase == Phase::RoundResults) {
+            if (action.type != ActionType::NextRound || action.own != round_number || action.target != -1 || action.other != -1 || !action.indices.empty() || player.is_AI || player.ready_next_round) return false;
+            player.ready_next_round = true;
+            AdvanceRoundIfReady();
+            ++revision;
+            return true;
+        }
+        if (phase != Phase::Playing || index != current_player) return false;
         auto valid = [&](int p, int i) {
             return p >= 0 && p < GetPlayerCount() && i >= 0 && i < static_cast<int>(players[p].hand.size());
             };
@@ -260,7 +272,6 @@ public:
             }
         }
         ++revision;
-        if (console_ptr) console_ptr->Log("Player ", index, " | Action ", static_cast<int>(action.type), " | Round ", round_number);
         return true;
     }
 
@@ -385,7 +396,9 @@ public:
         view.draw_pending = draw_pending;
         view.from_deck = draw_pending && from_deck;
         view.reveal_pending = reveal_pending;
+        view.viewer_ready = viewer >= 0 && viewer < GetPlayerCount() && players[viewer].ready_next_round;
         if (draw_pending && (viewer == current_player || !from_deck)) view.drawn_value = drawn_card.value;
+        bool reveal_all = phase == Phase::RoundResults || phase == Phase::Results;
         for (const auto& player : players) {
             PlayerView p;
             p.username = player.username;
@@ -393,7 +406,7 @@ public:
             p.last_turn_score = player.last_turn_score;
             p.is_AI = player.is_AI;
             p.last_action = player.last_action;
-            for (const auto& card : player.hand) p.hand.push_back(card.face_up ? card.value : -1);
+            for (const auto& card : player.hand) p.hand.push_back(reveal_all || card.face_up ? card.value : -1);
             view.players.push_back(std::move(p));
         }
         if (viewer >= 0 && viewer < GetPlayerCount()) view.reveal_buffer = players[viewer].reveal_buffer;
@@ -405,8 +418,9 @@ public:
     int GetPlayerCount() const { return static_cast<int>(players.size()); }
     int GetCurrentPlayer() const { return current_player; }
     int GetRevision() const { return revision; }
+    int GetRoundNumber() const { return round_number; }
     Phase GetPhase() const { return phase; }
-    bool IsCurrentPlayerAI() const { return phase == Phase::Playing && players[current_player].is_AI; }
+    bool IsCurrentPlayerAI() const { return phase == Phase::Playing && current_player >= 0 && current_player < GetPlayerCount() && players[current_player].is_AI; }
 
 private:
     DebugConsole* const console_ptr;
@@ -424,10 +438,31 @@ private:
     int current_player = -1;
     int CABO_caller = -1;
     int round_number = 0;
+    int turn_number = 0;
     bool draw_pending = false;
     bool from_deck = false;
     bool reveal_pending = false;
     Card drawn_card;
+
+    void LogTurnStart() const {
+        if (!console_ptr) return;
+        console_ptr->Log("========== ROUND ", round_number, " | TURN ", turn_number, " ==========");
+        for (int i = 0; i < GetPlayerCount(); ++i) {
+            std::string line = "Player " + std::to_string(i) + " | " + players[i].username + " | Hand: [";
+            for (size_t j = 0; j < players[i].hand.size(); ++j) {
+                if (j) line += ", ";
+                line += std::to_string(players[i].hand[j].value);
+            }
+            line += "]";
+            console_ptr->Log(line);
+        }
+        console_ptr->Log("===============================================");
+    }
+
+    void AdvanceRoundIfReady() {
+        if (phase != Phase::RoundResults) return;
+        if (std::all_of(players.begin(), players.end(), [](const Player& player) { return player.is_AI || player.ready_next_round; })) InitializeRound();
+    }
 
     std::string UniqueName(const std::string& name) const {
         std::string result = name;
@@ -511,7 +546,9 @@ private:
     }
 
     void InitializeRound() {
+        phase = Phase::Playing;
         ++round_number;
+        turn_number = 1;
         current_player = 0;
         for (int i = 1; i < GetPlayerCount(); ++i) if (players[i].score > players[current_player].score) current_player = i;
         CABO_caller = -1;
@@ -530,6 +567,7 @@ private:
             player.memory.card_values.clear();
             player.reveal_buffer.clear();
             player.last_action = {};
+            player.ready_next_round = false;
             for (int i = 0; i < 4; ++i) {
                 player.hand.push_back(deck.back());
                 deck.pop_back();
@@ -539,6 +577,7 @@ private:
                 }
             }
         }
+        LogTurnStart();
     }
 
     void FinishTurn() {
@@ -546,11 +585,15 @@ private:
         draw_pending = from_deck = reveal_pending = false;
         drawn_card = {};
         current_player = (current_player + 1) % GetPlayerCount();
-        if (!deck.empty() && current_player != CABO_caller) return;
+        if (!deck.empty() && current_player != CABO_caller) {
+            ++turn_number;
+            LogTurnStart();
+            return;
+        }
         EndRound();
+        current_player = -1;
         if (std::any_of(players.begin(), players.end(), [](const Player& p) { return p.score > 100; })) {
             phase = Phase::Results;
-            current_player = -1;
             std::pair<int, int> best{ players[0].score, players[0].last_turn_score };
             for (const auto& p : players) best = std::min(best, std::pair{ p.score, p.last_turn_score });
             for (int i = 0; i < GetPlayerCount(); ++i) {
@@ -558,7 +601,11 @@ private:
                 players[i].reveal_buffer.clear();
             }
         }
-        else InitializeRound();
+        else {
+            phase = Phase::RoundResults;
+            for (auto& player : players) player.ready_next_round = player.is_AI;
+            AdvanceRoundIfReady();
+        }
     }
 
     void EndRound() {

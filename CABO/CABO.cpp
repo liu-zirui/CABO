@@ -20,13 +20,14 @@ Image images(GetModuleHandleW(nullptr), IDR_CABO_IMAGE_BASE, IDR_CABO_IMAGE_COUN
 #define CTRL_ADD_AI 1005
 #define CTRL_START 1006
 #define CTRL_MAIN_MENU 1007
+#define CTRL_NEXT_ROUND 1008
 #define CTRL_ACTION 1010
 #define CTRL_SCROLL 1020
 
-enum class Page { MainMenu, Lobby, Gameplay, Results };
+enum class Page { MainMenu, Lobby, Gameplay, RoundResults, Results };
 Page page = Page::MainMenu;
 GameView view;
-HWND hUsername, hRoomCode, hIP, hHost, hGuest, hAddAI, hStart, hMainMenu;
+HWND hUsername, hRoomCode, hIP, hHost, hGuest, hAddAI, hStart, hMainMenu, hNextRound;
 HWND hAction[3], hScroll[4];
 HFONT uiFont = nullptr, detailFont = nullptr;
 int fontSize = 0, detailSize = 0;
@@ -199,7 +200,7 @@ void UpdateActions() {
     }
     SetWindowTextW(hAction[0], Text(revealing ? IDS_CONTINUE : drawing ? IDS_EXCHANGE : IDS_DRAW_DECK).c_str());
     SetWindowTextW(hAction[1], Text(drawing ? IDS_DISCARD : IDS_DRAW_DISCARD).c_str());
-    SetWindowTextW(hAction[2], drawing ? Text(ability).c_str() : L"CABO");
+    SetWindowTextW(hAction[2], Text(drawing ? ability : IDS_CALL_CABO).c_str());
     for (int i = 0; i < 3; ++i) EnableWindow(hAction[i], BuildAction(i).type != ActionType::None);
 }
 
@@ -213,7 +214,7 @@ void UpdateScroll(int p) {
     info.nPage = 3;
     info.nPos = scroll[p];
     SetScrollInfo(hScroll[p], SB_CTL, &info, TRUE);
-    ShowWindow(hScroll[p], page == Page::Gameplay && columns > 3 ? SW_SHOW : SW_HIDE);
+    ShowWindow(hScroll[p], (page == Page::Gameplay || page == Page::RoundResults || page == Page::Results) && columns > 3 ? SW_SHOW : SW_HIDE);
     if (flipped) InvalidateRect(hScroll[p], nullptr, FALSE);
 }
 
@@ -223,7 +224,8 @@ void Layout(HWND hwnd) {
     GetClientRect(hwnd, &r);
     width = std::max(1L, r.right);
     height = std::max(1L, r.bottom);
-    int size = std::max(12, static_cast<int>(std::min(width / (page == Page::Gameplay ? 60.0 : 37.0), height / (page == Page::Gameplay ? 35.0 : 21.0))));
+    bool showHands = page == Page::Gameplay || page == Page::RoundResults || page == Page::Results;
+    int size = std::max(12, static_cast<int>(std::min(width / (showHands ? 60.0 : 37.0), height / (showHands ? 35.0 : 21.0))));
     int small = std::max(10, static_cast<int>(std::min(width / 77.0, height / 46.0)));
     if (size != fontSize || small != detailSize) {
         auto font = [](int n) {
@@ -234,7 +236,7 @@ void Layout(HWND hwnd) {
         detailFont = font(small);
         fontSize = size;
         detailSize = small;
-        HWND controls[] = { hUsername, hRoomCode, hIP, hHost, hGuest, hAddAI, hStart, hMainMenu, hAction[0], hAction[1], hAction[2] };
+        HWND controls[] = { hUsername, hRoomCode, hIP, hHost, hGuest, hAddAI, hStart, hMainMenu, hNextRound, hAction[0], hAction[1], hAction[2] };
         for (HWND child : controls) SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(uiFont), TRUE);
         if (old) DeleteObject(old);
         if (oldDetail) DeleteObject(oldDetail);
@@ -242,6 +244,7 @@ void Layout(HWND hwnd) {
     bool main = page == Page::MainMenu;
     bool lobby = page == Page::Lobby;
     bool gameplay = page == Page::Gameplay;
+    bool roundResults = page == Page::RoundResults;
     bool owner = view.viewer == view.owner && view.viewer >= 0;
     HWND edits[] = { hUsername, hRoomCode, hIP };
     for (int i = 0; i < 3; ++i) {
@@ -268,7 +271,10 @@ void Layout(HWND hwnd) {
     Place(hStart, Rect(0.53f, 0.82f, 0.42f, 0.13f), lobby && owner);
     EnableWindow(hAddAI, view.players.size() < 4);
     EnableWindow(hStart, view.players.size() >= 2);
-    Place(hMainMenu, Rect(0.30f, 0.83f, 0.40f, 0.12f), page == Page::Results);
+    Place(hMainMenu, Rect(0.05f, 0.82f, 0.42f, 0.12f), page == Page::Results);
+    Place(hNextRound, Rect(0.05f, 0.82f, 0.42f, 0.12f), roundResults);
+    SetWindowTextW(hNextRound, Text(view.viewer_ready ? IDS_WAITING_NEXT_ROUND : IDS_NEXT_ROUND).c_str());
+    EnableWindow(hNextRound, roundResults && !view.viewer_ready && !pending && view.viewer >= 0 && view.viewer < static_cast<int>(view.players.size()) && !view.players[view.viewer].is_AI);
     for (int i = 0; i < 3; ++i) {
         bool show = gameplay && !(view.reveal_pending && view.current == view.viewer && i != 0);
         Place(hAction[i], Rect(0.265f, 0.58f + i * 0.11f, 0.22f, 0.09f), show);
@@ -296,6 +302,7 @@ void UpdateLanguage(HWND hwnd) {
     SetWindowTextW(hAddAI, Text(IDS_ADD_AI).c_str());
     SetWindowTextW(hStart, Text(IDS_START_GAME).c_str());
     SetWindowTextW(hMainMenu, Text(IDS_MAIN_MENU).c_str());
+    SetWindowTextW(hNextRound, Text(IDS_NEXT_ROUND).c_str());
     DrawMenuBar(hwnd);
     Layout(hwnd);
 }
@@ -330,7 +337,7 @@ void MainMenu(HWND hwnd, bool stop) {
 }
 
 void Disconnected(HWND hwnd) {
-    if (page == Page::Results) {
+    if (page == Page::RoundResults || page == Page::Results) {
         CloseClient(hwnd);
         return;
     }
@@ -449,20 +456,24 @@ void ReceiveClient(HWND hwnd) {
                     Disconnected(hwnd);
                     return;
                 }
-                if (next.round != view.round) for (int& s : scroll) s = 0;
+                if (next.round != view.round || (next.phase != view.phase && (next.phase == Phase::RoundResults || next.phase == Phase::Results))) for (int& s : scroll) s = 0;
                 if (next.revision != view.revision) {
                     selected.clear();
                     target = other = -1;
                 }
                 KillTimer(hwnd, TIMER_CONNECT);
                 view = std::move(next);
-                page = view.phase == Phase::Lobby ? Page::Lobby : view.phase == Phase::Playing ? Page::Gameplay : Page::Results;
+                page = view.phase == Phase::Lobby ? Page::Lobby : view.phase == Phase::Playing ? Page::Gameplay : view.phase == Phase::RoundResults ? Page::RoundResults : Page::Results;
                 status.clear();
                 Layout(hwnd);
             }
             else if (type == "ACK") {
                 pending = false;
                 UpdateActions();
+                if (page == Page::RoundResults) {
+                    SetWindowTextW(hNextRound, Text(view.viewer_ready ? IDS_WAITING_NEXT_ROUND : IDS_NEXT_ROUND).c_str());
+                    EnableWindow(hNextRound, !view.viewer_ready);
+                }
                 InvalidateRect(hwnd, nullptr, FALSE);
             }
             else if (type == "ERROR") {
@@ -488,6 +499,18 @@ void SendAction(HWND hwnd, int button) {
     pending = true;
     if (!SendLine(hwnd, SerializeAction(view.revision, a))) return;
     UpdateActions();
+    InvalidateRect(hwnd, nullptr, FALSE);
+}
+
+void SendNextRound(HWND hwnd) {
+    if (page != Page::RoundResults || pending || view.viewer_ready || view.viewer < 0 || view.viewer >= static_cast<int>(view.players.size()) || view.players[view.viewer].is_AI) return;
+    Action action;
+    action.type = ActionType::NextRound;
+    action.own = view.round;
+    pending = true;
+    SetWindowTextW(hNextRound, Text(IDS_WAITING_NEXT_ROUND).c_str());
+    EnableWindow(hNextRound, FALSE);
+    if (!SendLine(hwnd, SerializeAction(view.revision, action))) return;
     InvalidateRect(hwnd, nullptr, FALSE);
 }
 
@@ -694,10 +717,13 @@ void Paint(HWND hwnd, HDC hdc) {
     hdc = images.BeginDraw(hwnd, hdc, flipped);
     if (!hdc) return;
     if (page == Page::MainMenu) DrawImage(IDR_CABO_COVER, Rect(0, 0, 0.5f, 1));
+    bool showHands = page == Page::Gameplay || page == Page::RoundResults || page == Page::Results;
     if (page == Page::Gameplay) {
         if (view.deck_count) DrawCard(-1, DeckRect());
         if (view.discard_top != -1) DrawCard(view.discard_top, DiscardRect());
         for (int i = 0; i < static_cast<int>(buffer.size()); ++i) DrawCard(buffer[i].value, BufferRect(i, static_cast<int>(buffer.size())));
+    }
+    if (showHands) {
         for (int p = 0; p < static_cast<int>(view.players.size()); ++p) {
             const auto& hand = view.players[p].hand;
             for (int slot = 0; slot < 6; ++slot) {
@@ -788,18 +814,40 @@ void Paint(HWND hwnd, HDC hdc) {
         }
         break;
     }
+    case Page::RoundResults:
     case Page::Results:
     {
-        std::wstring winners;
-        for (int i : view.winners) {
-            if (!winners.empty()) winners += L", ";
-            winners += Wide(view.players[i].username);
+        if (page == Page::RoundResults) {
+            Label(hdc, Text(IDS_ROUND) + L" " + std::to_wstring(view.round) + L" | " + Text(IDS_ROUND_RESULTS), Rect(0.03f, 0.04f, 0.44f, 0.10f), DT_CENTER, CYAN);
         }
-        Label(hdc, Text(IDS_WINNERS) + L": " + winners, Rect(0.05f, 0.05f, 0.90f, 0.17f), DT_CENTER, CYAN);
+        else {
+            std::wstring winners;
+            for (int i : view.winners) {
+                if (!winners.empty()) winners += L", ";
+                winners += Wide(view.players[i].username);
+            }
+            Label(hdc, Text(IDS_WINNERS) + L": " + winners, Rect(0.03f, 0.04f, 0.44f, 0.12f), DT_CENTER, CYAN);
+        }
         for (int i = 0; i < static_cast<int>(view.players.size()); ++i) {
-            COLORREF color = std::find(view.winners.begin(), view.winners.end(), i) != view.winners.end() ? CYAN : WHITE;
-            Label(hdc, Wide(view.players[i].username), Rect(0.20f, 0.25f + i * 0.13f, 0.45f, 0.09f), DT_LEFT, color);
-            Label(hdc, std::to_wstring(view.players[i].score), Rect(0.65f, 0.25f + i * 0.13f, 0.15f, 0.09f), DT_RIGHT, color);
+            const auto& player = view.players[i];
+            float y = 0.20f + i * 0.14f;
+            COLORREF color = page == Page::Results && std::find(view.winners.begin(), view.winners.end(), i) != view.winners.end() ? CYAN : WHITE;
+            Label(hdc, Wide(player.username), Rect(0.05f, y, 0.23f, 0.05f), DT_LEFT, color);
+            Label(hdc, Text(IDS_ROUND_SCORE) + L": " + std::to_wstring(player.last_turn_score), Rect(0.28f, y, 0.19f, 0.05f), DT_RIGHT, CYAN);
+            Label(hdc, Text(IDS_SCORE) + L": " + std::to_wstring(player.score), Rect(0.05f, y + 0.05f, 0.42f, 0.04f), DT_LEFT, GRAY);
+            Frame(hdc, PlayerRect(i), color == CYAN ? CYAN : GRAY, color == CYAN ? 3 : 1);
+            float x = 0.51f + i % 2 * 0.25f, panelY = i / 2 * 0.5f;
+            Label(hdc, Wide(player.username), Rect(x, panelY + 0.005f, 0.23f, 0.04f), DT_LEFT, color);
+            for (int slot = 0; slot < 6; ++slot) {
+                int card = scroll[i] * 2 + slot;
+                if (card >= static_cast<int>(player.hand.size())) break;
+                RECT number = HandRect(i, slot);
+                number.top = number.bottom;
+                number.bottom += static_cast<LONG>(height * 0.034f);
+                HGDIOBJ old = SelectObject(hdc, detailFont);
+                Label(hdc, L"#" + std::to_wstring(card + 1), number);
+                SelectObject(hdc, old);
+            }
         }
         break;
     }
@@ -1058,6 +1106,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         hAddAI = control(L"BUTTON", L"", button, CTRL_ADD_AI);
         hStart = control(L"BUTTON", L"", button, CTRL_START);
         hMainMenu = control(L"BUTTON", L"", button, CTRL_MAIN_MENU);
+        hNextRound = control(L"BUTTON", L"", button, CTRL_NEXT_ROUND);
         for (int i = 0; i < 3; ++i) hAction[i] = control(L"BUTTON", L"", button, CTRL_ACTION + i);
         for (int i = 0; i < 4; ++i) hScroll[i] = control(L"SCROLLBAR", L"", SBS_HORZ, CTRL_SCROLL + i);
         UpdateLanguage(hwnd);
@@ -1094,7 +1143,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         {
             if (GetCapture()) ReleaseCapture();
             flipped = !flipped;
-            HWND buttons[] = { hHost, hGuest, hAddAI, hStart, hMainMenu, hAction[0], hAction[1], hAction[2] };
+            HWND buttons[] = { hHost, hGuest, hAddAI, hStart, hMainMenu, hNextRound, hAction[0], hAction[1], hAction[2] };
             for (HWND button : buttons) SendMessageW(button, BM_SETSTYLE, flipped ? BS_OWNERDRAW : BS_PUSHBUTTON, TRUE);
             Layout(hwnd);
             RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
@@ -1122,6 +1171,11 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         case CTRL_ACTION + 2:
         {
             SendAction(hwnd, LOWORD(wParam) - CTRL_ACTION);
+            return 0;
+        }
+        case CTRL_NEXT_ROUND:
+        {
+            SendNextRound(hwnd);
             return 0;
         }
         case CTRL_MAIN_MENU:
@@ -1323,7 +1377,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     }
     case WM_MOUSEWHEEL:
     {
-        if (page != Page::Gameplay) return 0;
+        if (page != Page::Gameplay && page != Page::RoundResults && page != Page::Results) return 0;
         POINT point{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
         ScreenToClient(hwnd, &point);
         for (int i = 0; i < 4; ++i) {
@@ -1361,7 +1415,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     }
     case WM_DESTROY:
     {
-        backgroundHost = hosting && (page == Page::Gameplay || page == Page::Results || serverPhase.load() == Phase::Playing);
+        backgroundHost = hosting && (page == Page::Gameplay || page == Page::RoundResults || page == Page::Results || serverPhase.load() == Phase::Playing || serverPhase.load() == Phase::RoundResults);
         CloseClient(hwnd);
         if (!backgroundHost) StopHosting(hwnd);
         if (uiFont) DeleteObject(uiFont);
@@ -1417,7 +1471,7 @@ LRESULT CALLBACK DedicatedWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
             + L"\n" + Text(IDS_PORT) + L": " + std::to_wstring(RoomPort(roomCode));
         if (dedicatedReady) {
             Phase phase = serverPhase.load();
-            text += L"\n" + Text(IDS_PLAYERS) + L": " + std::to_wstring(serverPlayerCount.load()) + L" / 4\n" + Text(phase == Phase::Lobby ? IDS_LOBBY_STATUS : phase == Phase::Playing ? IDS_PLAYING_STATUS : IDS_FINISHED_STATUS);
+            text += L"\n" + Text(IDS_PLAYERS) + L": " + std::to_wstring(serverPlayerCount.load()) + L" / 4\n" + Text(phase == Phase::Lobby ? IDS_LOBBY_STATUS : phase == Phase::Results ? IDS_FINISHED_STATUS : IDS_PLAYING_STATUS);
         }
         else text += L"\n" + status;
         InflateRect(&r, -14, -10);
