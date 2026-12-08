@@ -23,12 +23,13 @@ Image images(GetModuleHandleW(nullptr), IDR_CABO_IMAGE_BASE, IDR_CABO_IMAGE_COUN
 #define CTRL_NEXT_ROUND 1008
 #define CTRL_ACTION 1010
 #define CTRL_SCROLL 1020
+#define CTRL_LOBBY_PLAYER 1030
 
 enum class Page { MainMenu, Lobby, Gameplay, RoundResults, Results };
 Page page = Page::MainMenu;
 GameView view;
 HWND hUsername, hRoomCode, hIP, hHost, hGuest, hAddAI, hStart, hMainMenu, hNextRound;
-HWND hAction[3], hScroll[4];
+HWND hAction[3], hScroll[4], hLobbyPlayer[4];
 HFONT uiFont = nullptr, detailFont = nullptr;
 int fontSize = 0, detailSize = 0;
 bool hint[3] = { true, true, true };
@@ -218,6 +219,11 @@ void UpdateScroll(int p) {
     if (flipped) InvalidateRect(hScroll[p], nullptr, FALSE);
 }
 
+bool LobbyPlayerButton(int i) {
+    return page == Page::Lobby && view.viewer >= 0 && i >= 0 && i < static_cast<int>(view.players.size()) &&
+        (i == view.viewer || view.viewer == view.owner);
+}
+
 void Layout(HWND hwnd) {
     if (!hUsername) return;
     RECT r{};
@@ -238,6 +244,7 @@ void Layout(HWND hwnd) {
         detailSize = small;
         HWND controls[] = { hUsername, hRoomCode, hIP, hHost, hGuest, hAddAI, hStart, hMainMenu, hNextRound, hAction[0], hAction[1], hAction[2] };
         for (HWND child : controls) SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(uiFont), TRUE);
+        for (HWND child : hLobbyPlayer) SendMessageW(child, WM_SETFONT, reinterpret_cast<WPARAM>(detailFont), TRUE);
         if (old) DeleteObject(old);
         if (oldDetail) DeleteObject(oldDetail);
     }
@@ -271,6 +278,12 @@ void Layout(HWND hwnd) {
     Place(hStart, Rect(0.53f, 0.82f, 0.42f, 0.13f), lobby && owner);
     EnableWindow(hAddAI, view.players.size() < 4);
     EnableWindow(hStart, view.players.size() >= 2);
+    for (int i = 0; i < 4; ++i) {
+        bool show = LobbyPlayerButton(i);
+        SetWindowTextW(hLobbyPlayer[i], Text(i == view.viewer ? IDS_LEAVE_ROOM : IDS_REMOVE_PLAYER).c_str());
+        Place(hLobbyPlayer[i], Rect(0.77f, 0.12f + i * 0.16f, 0.18f, 0.14f), show);
+        EnableWindow(hLobbyPlayer[i], show && connected);
+    }
     Place(hMainMenu, Rect(0.05f, 0.82f, 0.42f, 0.12f), page == Page::Results);
     Place(hNextRound, Rect(0.05f, 0.82f, 0.42f, 0.12f), roundResults);
     SetWindowTextW(hNextRound, Text(view.viewer_ready ? IDS_WAITING_NEXT_ROUND : IDS_NEXT_ROUND).c_str());
@@ -475,6 +488,11 @@ void ReceiveClient(HWND hwnd) {
                     EnableWindow(hNextRound, !view.viewer_ready);
                 }
                 InvalidateRect(hwnd, nullptr, FALSE);
+            }
+            else if (type == "REMOVED") {
+                status.clear();
+                MainMenu(hwnd, true);
+                return;
             }
             else if (type == "ERROR") {
                 status = Text(IDS_ROOM_REJECTED);
@@ -693,7 +711,7 @@ void DrawButton(const DRAWITEMSTRUCT& item) {
         bool disabled = (item.itemState & ODS_DISABLED) != 0;
         FillRect(memory, &r, GetSysColorBrush(COLOR_BTNFACE));
         DrawFrameControl(memory, &r, DFC_BUTTON, DFCS_BUTTONPUSH | (pushed ? DFCS_PUSHED : 0) | (disabled ? DFCS_INACTIVE : 0));
-        HGDIOBJ font = SelectObject(memory, uiFont);
+        HGDIOBJ font = SelectObject(memory, item.CtlID >= CTRL_LOBBY_PLAYER && item.CtlID < CTRL_LOBBY_PLAYER + 4 ? detailFont : uiFont);
         InflateRect(&r, -3, -3);
         if (pushed) OffsetRect(&r, 1, 1);
         Label(memory, GetText(item.hwndItem), r, DT_CENTER, GetSysColor(disabled ? COLOR_GRAYTEXT : COLOR_BTNTEXT));
@@ -754,7 +772,7 @@ void Paint(HWND hwnd, HDC hdc) {
     {
         Label(hdc, Text(IDS_IP_ADDRESS) + L": " + roomIP + L"    " + Text(IDS_ROOM_CODE) + L": " + Wide(roomCode), Rect(0.03f, 0.01f, 0.94f, 0.10f), DT_CENTER, CYAN);
         for (int i = 0; i < 4; ++i) {
-            RECT r = Rect(0.05f, 0.12f + i * 0.16f, 0.90f, 0.14f);
+            RECT r = Rect(0.05f, 0.12f + i * 0.16f, LobbyPlayerButton(i) ? 0.72f : 0.90f, 0.14f);
             Frame(hdc, r, i == view.viewer ? CYAN : GRAY, i == view.viewer ? 3 : 1);
             std::wstring name = Text(IDS_WAITING);
             if (i < static_cast<int>(view.players.size())) {
@@ -1109,6 +1127,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         hNextRound = control(L"BUTTON", L"", button, CTRL_NEXT_ROUND);
         for (int i = 0; i < 3; ++i) hAction[i] = control(L"BUTTON", L"", button, CTRL_ACTION + i);
         for (int i = 0; i < 4; ++i) hScroll[i] = control(L"SCROLLBAR", L"", SBS_HORZ, CTRL_SCROLL + i);
+        for (int i = 0; i < 4; ++i) hLobbyPlayer[i] = control(L"BUTTON", L"", button, CTRL_LOBBY_PLAYER + i);
         UpdateLanguage(hwnd);
         return 0;
     }
@@ -1143,7 +1162,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         {
             if (GetCapture()) ReleaseCapture();
             flipped = !flipped;
-            HWND buttons[] = { hHost, hGuest, hAddAI, hStart, hMainMenu, hNextRound, hAction[0], hAction[1], hAction[2] };
+            HWND buttons[] = { hHost, hGuest, hAddAI, hStart, hMainMenu, hNextRound, hAction[0], hAction[1], hAction[2], hLobbyPlayer[0], hLobbyPlayer[1], hLobbyPlayer[2], hLobbyPlayer[3] };
             for (HWND button : buttons) SendMessageW(button, BM_SETSTYLE, flipped ? BS_OWNERDRAW : BS_PUSHBUTTON, TRUE);
             Layout(hwnd);
             RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
@@ -1171,6 +1190,20 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         case CTRL_ACTION + 2:
         {
             SendAction(hwnd, LOWORD(wParam) - CTRL_ACTION);
+            return 0;
+        }
+        case CTRL_LOBBY_PLAYER:
+        case CTRL_LOBBY_PLAYER + 1:
+        case CTRL_LOBBY_PLAYER + 2:
+        case CTRL_LOBBY_PLAYER + 3:
+        {
+            int i = id - CTRL_LOBBY_PLAYER;
+            if (!connected || !LobbyPlayerButton(i)) return 0;
+            if (i == view.viewer) {
+                status.clear();
+                MainMenu(hwnd, true);
+            }
+            else SendLine(hwnd, "REMOVE " + std::to_string(view.revision) + " " + std::to_string(i) + "\n");
             return 0;
         }
         case CTRL_NEXT_ROUND:

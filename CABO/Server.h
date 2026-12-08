@@ -179,6 +179,11 @@ struct ServerState {
         : notify(notify), game(console), room_code(code), dedicated(dedicated) {
     }
 
+    void RemoveLobbyPlayer(int player) {
+        game.RemoveLobbyPlayer(player);
+        for (auto& [other, c] : connections) if (c.player > player) --c.player;
+    }
+
     void Drop(SOCKET socket) {
         auto it = connections.find(socket);
         if (it == connections.end()) return;
@@ -186,10 +191,7 @@ struct ServerState {
         CloseSocket(socket, hwnd);
         connections.erase(it);
         if (player >= 0) {
-            if (game.GetPhase() == Phase::Lobby) {
-                game.RemoveLobbyPlayer(player);
-                for (auto& [other, c] : connections) if (c.player > player) --c.player;
-            }
+            if (game.GetPhase() == Phase::Lobby) RemoveLobbyPlayer(player);
             else game.SetPlayerDisconnected(player);
         }
     }
@@ -257,6 +259,32 @@ struct ServerState {
             }
             c.player = player;
             had_player = true;
+            Broadcast();
+            return;
+        }
+        if (type == "REMOVE") {
+            int version = -1, player = -1;
+            if (!(in >> version >> player) || !(in >> std::ws).eof() || game.GetPhase() != Phase::Lobby ||
+                c.player != game.GetOwnerIndex() || version != game.GetRevision() ||
+                player < 0 || player >= game.GetPlayerCount() || player == c.player) return;
+            SOCKET removed = INVALID_SOCKET;
+            for (const auto& [other, peer] : connections) {
+                if (peer.player == player) {
+                    removed = other;
+                    break;
+                }
+            }
+            if (removed != INVALID_SOCKET) {
+                auto& peer = connections.at(removed);
+                peer.player = -1;
+                peer.closing = true;
+                peer.accepted = GetTickCount64();
+                if (!Queue(removed, "REMOVED\n") || peer.outgoing.empty()) {
+                    shutdown(removed, SD_SEND);
+                    Drop(removed);
+                }
+            }
+            RemoveLobbyPlayer(player);
             Broadcast();
             return;
         }
